@@ -1,13 +1,15 @@
 {
-  "version": "1.6.16",
+  "version": "1.6.17",
   "updated_at": "2026-12-16",
   "repo": "https://github.com/czg86389-hub/muse2api",
   "highlights": [
+    "1.6.17：基于上游 v1.6.16 构建，优化 Dockerfile 配置阿里云 Debian apt 源与清华 PyPI 源以适配国内及飞牛 NAS 环境构建。",
     "1.6.16：滚动 24h 视频额度追踪、自动冷却与任务内无缝换号（#89）+ 管理台鉴权与镜像版本提示优化（#87/#88）。精准识别 muse.ai 滚动 24 小时视频额度耗尽回复（约 5~10 秒快速失败），按最早出片时间动态计算账号级视频冷却窗口并在同一任务内无缝切换可用账号继续出片（对话与生图不受影响），视频调度优先分配 24h 出片最少的空闲账号，管理台支持查看冷却倒计时、24h 视频条数及手动解除冷却。",
     "管理台体验修复（#87/#88）：修复只读更新检查误触发「已登录」状态及粘贴新 API Key 前未先校验有效性的问题，支持回车保存且兼容任意格式自定义密钥；镜像托管部署（MUSE2API_MANAGED_DEPLOYMENT=1）在同版本不同提交时不再反复弹出升级横幅。",
     "只需更新服务，浏览器扩展保持 1.0.3、油猴脚本保持 1.1.2 无需升级。"
   ],
   "highlights_en": [
+    "1.6.17: built on upstream v1.6.16 with Aliyun Debian apt and Tsinghua PyPI mirrors in Dockerfile for reliable fnOS / China builds.",
     "1.6.16: rolling 24h video quota tracking, smart auto-cooldown & intra-task account failover (#89) + admin auth & managed deployment notice fixes (#87/#88). Fast-fails on Muse rolling 24h video quota replies (~5-10s), places only the exhausted account's video channel on smart cooldown while seamlessly failing over within the same task, balances video jobs by lowest 24h video count, and adds cooldown badges & manual clear controls in the admin UI.",
     "Admin UI fixes (#87/#88): isolates login badge state from public update checks, validates pasted API keys via /admin/status before overwriting, supports Enter-to-save and custom key formats, and suppresses false upgrade banners on same-version commit drift in managed container deployments.",
     "Update the service only; browser extension 1.0.3 and userscript 1.1.2 are unchanged."
