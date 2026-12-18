@@ -106,3 +106,65 @@
 2. 将当前代码与持久化 Profile 备份同步到 NAS。
 3. 在 NAS 上真实构建镜像、替换容器并验证容器状态、端口、数据卷、CDP 与日志。
 4. 真实访问管理页与 API；由于三个账号当前 Cookie 已被上游拒绝，真实生成验收以账号重新登录导入为前提。
+
+## 2026-12-18 v1.6.18 发布与飞牛 NAS 收尾
+
+### GitHub 与版本
+
+- `version.json`：`1.6.18`，更新日期 `2026-12-18`。
+- FastAPI 应用版本改为从 `version.json` 动态读取，避免代码内长期停留在 `1.6.12`。
+- Git 提交：
+  - `b43e4f1`：同步官方 v1.6.17 Video 2 / Image 2。
+  - `77de83e`：修复成功续签 Cookie 持久化、代理轮换、One-Tap 诊断、账号池快速失败与 Profile 持久化。
+  - `41b0904`：浏览器离线回归在 Windows 上的 Chrome 查找、进程树清理与临时目录适配。
+  - `33862d2`：发布 v1.6.18，更新 GHCR 镜像配置、版本号、README 与 `.dockerignore`。
+- 已推送 `main`、`fix/v1.6.17-production` 与标签 `v1.6.18`。
+- GitHub Release：`https://github.com/hetun925/muse2api/releases/tag/v1.6.18`。
+
+### 离线与浏览器回归
+
+- Python 离线/浏览器测试：43 个测试脚本全部通过，退出码均为 0。
+- Node 测试：2/2 通过。
+- `tools/build_admin.py --check`：通过。
+- Chromium 真实浏览器回归：管理后台布局与中英文、媒体选择、查看器、发送按钮、文件上传、媒体缩略图均通过。
+- 新版本一致性测试确认 `app.version == version.json.version == 1.6.18`。
+
+### GHCR 镜像
+
+- 构建工具：本机 Docker Desktop BuildKit，目标平台 `linux/amd64`。
+- 构建参数：`BUILD_SHA=33862d20838479e9184a0f13a8bfdff41d98067b`。
+- 发布镜像：`ghcr.io/hetun925/muse2api:1.6.18`。
+- 同步标签：`v1.6.18`、`latest`。
+- 远程镜像索引摘要：`sha256:08cc385badcec6be14e039fbca3517e77b711512c1a7c4a77d0ba606eff4c72a`。
+- `linux/amd64` 镜像 manifest：`sha256:e83bb7835eab8f372123dc7536337089cc26bb1de2813b2aa7877d3d28bd5f4d`。
+- 包地址：`https://github.com/users/hetun925/packages/container/package/muse2api`（私有包）。
+- 构建时本机 Docker Desktop 到阿里云 apt 主索引持续超时，临时构建上下文改用清华 Debian 镜像完成；构建的代码、版本和 `BUILD_SHA` 与 `33862d2` 一致。
+
+### 飞牛 NAS 清理与 Compose
+
+- `/vol1/1000/docker/muse2api` 现仅保留：
+  - `docker-compose.yml`
+  - `data/`
+- Compose 已更新为：
+  - `image: ghcr.io/hetun925/muse2api:1.6.18`
+  - `pull_policy: always`
+  - 保留原 API Key、并发 `MUSE2API_CONCURRENCY=1`、端口 `18610`、超时与参考图限制。
+  - 保留 `./data:/app/data` 与 `./data/profiles:/root/muse2api-profiles`。
+- 已删除的 NAS 非运行文件：
+  - 项目目录内源码、测试、Web 源文件、构建文件、扩展、工具与文档。
+  - `/vol1/1000/docker/muse2api-41b0904.tar.gz`。
+  - `/vol1/1000/docker/muse2api-deploy-helper`。
+  - `/vol1/1000/docker/muse2api-deploy-logs`。
+  - 临时镜像标签 `muse2api:1.6.15-rollback-20261218`。
+- 数据核验：
+  - `accounts.json` 保留，仍为 3 个既有账号（原始 Cookie 是否有效仍取决于 Muse 上游）。
+  - `tasks.json`、媒体、下载、缩略图与 `data/profiles/generate` 均保留。
+- 旧容器 `muse2api` 当前仍在运行原 `muse2api:local` 镜像，未被替换；用户将在本机拉取 GHCR 镜像后执行 Compose 更新。
+- 下一步由用户在飞牛执行：
+
+```bash
+docker compose pull
+docker compose up -d
+```
+
+随后可重新点击账号“测试/保活”；已失效的账号仍需通过官网重新登录并用扩展 1.0.3 重新导入 Cookie，程序不会再丢弃成功续签得到的新 Cookie。
