@@ -17,16 +17,18 @@ parser.add_argument('--root', type=Path, default=Path(__file__).resolve().parent
 args = parser.parse_args()
 root = args.root.resolve()
 sys.path.insert(0, str(root))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from _browser_env import find_chromium
 spec = importlib.util.spec_from_file_location('composer_send_candidate', root / 'engine.py')
 module = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(module)
 
-with tempfile.TemporaryDirectory(prefix='muse-send-test-', dir=Path.home()) as home:
+with tempfile.TemporaryDirectory(prefix='muse-send-test-', dir=Path.home(), ignore_cleanup_errors=True) as home:
     with socket.socket() as sock:
         sock.bind(('127.0.0.1', 0))
         port = sock.getsockname()[1]
     cfg = SimpleNamespace(
-        chromium=shutil.which('chromium') or shutil.which('google-chrome'),
+        chromium=find_chromium(),
         cdp_port=port, home_dir=str(Path.home()), extra_path='',
         profile_dir=home + '/profile', data_dir=home, download_dir=home + '/downloads')
     Path(cfg.download_dir).mkdir()

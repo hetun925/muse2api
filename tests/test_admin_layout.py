@@ -5,6 +5,8 @@ from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 from urllib.parse import urlsplit
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT))
+sys.path.insert(0,str(Path(__file__).resolve().parent))
+from _browser_env import find_chromium, stop_process_tree
 from cdp import CDP
 parser=argparse.ArgumentParser();parser.add_argument('--html',default=str(ROOT/'admin.html'));parser.add_argument('--screenshots',type=Path);parser.add_argument('--probe-only',action='store_true');args=parser.parse_args()
 html=Path(args.html).read_bytes()
@@ -57,7 +59,7 @@ with tempfile.TemporaryDirectory(prefix='muse-layout-',dir=Path.home()) as home:
  subprocess.run([ffmpeg,'-nostdin','-v','error','-i',str(clip),'-frames:v','1','-threads','1','-y',str(thumb)],check=True)
  video_bytes=clip.read_bytes();thumbnail_bytes=thumb.read_bytes()
  log=open(Path(home)/'chrome.log','wb')
- proc=subprocess.Popen([shutil.which('chromium') or shutil.which('google-chrome'),'--headless=new','--no-sandbox','--disable-dev-shm-usage','--remote-allow-origins=*',
+ proc=subprocess.Popen([find_chromium(),'--headless=new','--no-sandbox','--disable-dev-shm-usage','--remote-allow-origins=*',
  '--remote-debugging-port='+str(port),'--user-data-dir='+str(Path(home)/'browser'),'about:blank'],stdout=log,stderr=log,start_new_session=True)
  page=None
  try:
@@ -168,10 +170,5 @@ with tempfile.TemporaryDirectory(prefix='muse-layout-',dir=Path.home()) as home:
    try:page.send('Browser.close')
    except Exception:pass
    page.close()
-  try:os.killpg(proc.pid,signal.SIGTERM)
-  except ProcessLookupError:pass
-  try:proc.wait(timeout=8)
-  except subprocess.TimeoutExpired:proc.kill();proc.wait()
-  try:os.killpg(proc.pid,signal.SIGKILL)
-  except ProcessLookupError:pass
+  stop_process_tree(proc)
   time.sleep(.2);log.close();server.shutdown();server.server_close()

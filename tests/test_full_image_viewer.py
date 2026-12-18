@@ -7,6 +7,8 @@ from types import SimpleNamespace
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from _browser_env import find_chromium
 source = next((a for a in sys.argv[1:] if not a.startswith('--')), str(ROOT / 'engine.py'))
 spec = importlib.util.spec_from_file_location('candidate', source)
 module = importlib.util.module_from_spec(spec)
@@ -50,8 +52,7 @@ with tempfile.TemporaryDirectory(prefix='muse-viewer-test-', dir=Path.home(), ig
     with socket.socket() as sock:
         sock.bind(('127.0.0.1', 0))
         port = sock.getsockname()[1]
-    chromium = os.environ.get('MUSE2API_CHROMIUM') or next(
-        (shutil.which(n) for n in ('chromium', 'chromium-browser', 'google-chrome') if shutil.which(n)), None)
+    chromium = find_chromium()
     if not chromium:
         raise SystemExit('Chromium required; set MUSE2API_CHROMIUM to its executable.')
     cfg = SimpleNamespace(chromium=chromium, cdp_port=port, home_dir=str(Path.home()), extra_path='',

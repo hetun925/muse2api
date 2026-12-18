@@ -21,6 +21,8 @@ parser.add_argument("--probe-only", action="store_true")
 args = parser.parse_args()
 root = args.root.resolve()
 sys.path.insert(0, str(root))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from _browser_env import find_chromium, stop_process_tree
 from cdp import CDP
 
 with tempfile.TemporaryDirectory(prefix="muse-upload-check-", dir=Path.home()) as home:
@@ -39,7 +41,7 @@ with tempfile.TemporaryDirectory(prefix="muse-upload-check-", dir=Path.home()) a
         sock.bind(("127.0.0.1", 0))
         port = sock.getsockname()[1]
     log = open(Path(home) / "chromium.log", "wb")
-    proc = subprocess.Popen([shutil.which("chromium") or shutil.which("google-chrome"),
+    proc = subprocess.Popen([find_chromium(),
                              "--headless=new", "--no-sandbox", "--disable-dev-shm-usage",
                              "--remote-allow-origins=*", "--remote-debugging-port=" + str(port),
                              "--user-data-dir=" + str(Path(home) / "browser"), "about:blank"],
@@ -98,18 +100,6 @@ with tempfile.TemporaryDirectory(prefix="muse-upload-check-", dir=Path.home()) a
             except Exception:
                 pass  # Browser may close the CDP socket before acknowledging.
             page.close()
-        try:
-            os.killpg(proc.pid, signal.SIGTERM)
-        except ProcessLookupError:
-            pass
-        try:
-            proc.wait(timeout=10)
-        except subprocess.TimeoutExpired:
-            proc.kill()
-            proc.wait(timeout=5)
-        try:
-            os.killpg(proc.pid, signal.SIGKILL)
-        except ProcessLookupError:
-            pass
+        stop_process_tree(proc)
         time.sleep(.2)
         log.close()

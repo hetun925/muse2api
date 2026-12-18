@@ -62,13 +62,21 @@ async def main():
             # Unsupported/missing/broken files never fall back to video bytes.
             (media / "broken.mp4").write_bytes(b"not a video")
             (media / "image.jpg").write_bytes(b"not a video")
-            (media / "linked.mp4").symlink_to(source)
+            symlink_supported = True
+            try:
+                (media / "linked.mp4").symlink_to(source)
+            except OSError:
+                symlink_supported = False
             for endpoint, expected in [
                 ("broken.mp4", 503), ("missing.mp4", 404),
-                ("image.jpg", 400), ("linked.mp4", 404), ("..\\escape.mp4", 400),
+                ("image.jpg", 400), ("..\\escape.mp4", 400),
             ]:
                 result = await client.get(f"/v1/media/{endpoint}/thumbnail")
                 assert result.status_code == expected, (endpoint, result.status_code)
+            if symlink_supported:
+                assert (await client.get("/v1/media/linked.mp4/thumbnail")).status_code == 404
+            else:
+                print("SKIP: symlink escape check requires symlink creation privileges")
             assert len(list(cache.glob("*.jpg"))) == 1  # no partial files
             shutil.copyfile(source, media / "no-ffmpeg.mp4")
             with patch.object(thumbnails.subprocess, "run", side_effect=FileNotFoundError("ffmpeg")):
