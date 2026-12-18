@@ -3384,6 +3384,11 @@ def _read_local_version() -> dict:
     return {"version": "1.5.0", "highlights": []}
 
 
+def _version_key(value: str) -> tuple[int, ...]:
+    parts = re.findall(r"\d+", str(value or ""))
+    return tuple(int(part) for part in parts[:4]) if parts else ()
+
+
 def _installed_sha_file() -> str:
     return os.path.join(CFG.data_dir, ".installed_sha")
 
@@ -3472,9 +3477,19 @@ def _check_update_sync(force: bool = False, _auto_upgrade: bool = False) -> dict
         highlights_en = list(remote.get("highlights_en") or [])
     except Exception:
         errors.append("远端版本文件读取失败")
-    verified = bool(local_sha and remote_sha and remote_version)
-    has_update = bool((local_sha and remote_sha and local_sha != remote_sha) or
-                      (remote_version and local_version != remote_version))
+    local_key, remote_key = _version_key(local_version), _version_key(remote_version)
+    sha_changed = bool(local_sha and remote_sha and local_sha != remote_sha)
+    if local_key and remote_key:
+        if local_key < remote_key:
+            has_update = True
+        elif local_key > remote_key:
+            has_update = False
+        else:
+            has_update = sha_changed and not MANAGED_DEPLOYMENT
+    else:
+        has_update = bool(sha_changed or (remote_version and local_version != remote_version))
+    verified = bool((local_sha or (local_version and local_version != "unknown"))
+                    and remote_sha and remote_version)
     data = {"repo_url": REPO_URL, "repo_ref": REPO_REF, "has_git": has_git,
             "local_version": local_version, "local_sha": local_sha,
             "remote_version": remote_version, "remote_sha": remote_sha, "remote_commit": remote_commit,

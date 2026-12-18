@@ -38,6 +38,13 @@ Upload one product photo and get talking-head sales videos, story-style ad short
 ---
 
 
+## v1.6.19 升级事项
+
+- 修复更新检查：本地版本高于上游时不再误报“有更新”，也不会再引导降级覆盖自定义代码。
+- 托管镜像同版本提交差异不再提示更新；生产 Compose 固定 `MUSE2API_MANAGED_DEPLOYMENT=1` 与自有仓库 `hetun925/muse2api`。
+- 保留 v1.6.18 的续签 Cookie 持久化、One-Tap 诊断、Profile 持久化与快速失败修复。
+- 镜像：`ghcr.io/hetun925/muse2api:1.6.19`（另有 `v1.6.19`、`latest`）。
+
 ## v1.6.18 升级事项
 
 - 同步官方 `v1.6.17` 的 Muse Video 2 / Muse Image 2 支持，包括 4–30 秒视频、六种画幅、`@Image1` / `@Video1` / `@Audio1` 与 `video_mode=edit|extend`。

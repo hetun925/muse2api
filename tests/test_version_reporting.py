@@ -24,6 +24,48 @@ class VersionReportingTests(unittest.TestCase):
         local = json.loads((ROOT / 'version.json').read_text(encoding='utf-8'))
         self.assertEqual(app.app.version, local['version'])
 
+    def test_newer_local_version_does_not_offer_downgrade(self):
+        seen = []
+        def get(url, **kwargs):
+            if 'api.github.com' in url:
+                seen.append(url)
+                return SimpleNamespace(raise_for_status=lambda:None, json=lambda:[{
+                    'sha':'bacdef01234ef', 'commit':{'message':'remote v1.6.17',
+                    'committer':{'date':'2026-12-17T07:40:56Z'}}}])
+            return SimpleNamespace(raise_for_status=lambda:None, json=lambda:{'version':'1.6.17'})
+        with patch.object(app, '_read_local_version', return_value={'version':'1.6.18'}), \
+             patch.object(app, '_git', return_value=SimpleNamespace(returncode=0, stdout='')), \
+             patch.dict(os.environ, {'MUSE2API_BUILD_SHA':''}), patch('requests.get', side_effect=get):
+            result = app._check_update_sync(force=True)
+        self.assertFalse(result['has_update'])
+        self.assertTrue(result['up_to_date'])
+
+    def test_older_local_version_offers_update(self):
+        def get(url, **kwargs):
+            if 'api.github.com' in url:
+                return SimpleNamespace(raise_for_status=lambda:None, json=lambda:[{
+                    'sha':'bacdef01234ef', 'commit':{'message':'remote v1.6.19',
+                    'committer':{'date':'2026-12-18T00:00:00Z'}}}])
+            return SimpleNamespace(raise_for_status=lambda:None, json=lambda:{'version':'1.6.19'})
+        with patch.object(app, '_read_local_version', return_value={'version':'1.6.18'}), \
+             patch.dict(os.environ, {'MUSE2API_BUILD_SHA':''}), patch('requests.get', side_effect=get):
+            result = app._check_update_sync(force=True)
+        self.assertTrue(result['has_update'])
+
+    def test_managed_same_version_commit_drift_is_not_update(self):
+        def get(url, **kwargs):
+            if 'api.github.com' in url:
+                return SimpleNamespace(raise_for_status=lambda:None, json=lambda:[{
+                    'sha':'bacdef01234ef', 'commit':{'message':'docs only',
+                    'committer':{'date':'2026-12-18T00:00:00Z'}}}])
+            return SimpleNamespace(raise_for_status=lambda:None, json=lambda:{'version':'1.6.19'})
+        with patch.object(app, '_read_local_version', return_value={'version':'1.6.19'}), \
+             patch.object(app, 'MANAGED_DEPLOYMENT', True), \
+             patch.dict(os.environ, {'MUSE2API_BUILD_SHA':'1111111111'}), \
+             patch('requests.get', side_effect=get):
+            result = app._check_update_sync(force=True)
+        self.assertFalse(result['has_update'])
+
     def test_version_check_never_upgrades_or_masks_version(self):
         app._UPDATE_CACHE['ts']=0
         def get(url,**kwargs):

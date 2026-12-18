@@ -1,8 +1,10 @@
 {
-  "version": "1.6.18",
+  "version": "1.6.19",
   "updated_at": "2026-12-18",
   "repo": "https://github.com/czg86389-hub/muse2api",
   "highlights": [
+    "1.6.19：修复更新检查将本地更高版本误判为“有更新”并允许被官方旧版本覆盖的问题；版本号改为按数字比较，托管镜像同版本提交差异不再提示更新。生产 Compose 固定自有仓库与 MUSE2API_MANAGED_DEPLOYMENT=1，禁止管理台一键升级覆盖自定义代码。",
+    "1.6.19 继续包含 v1.6.18 修复：续签成功后持久化完整 Cookie 快照、One-Tap 失败诊断、额度成功恢复真实健康状态、账号池快速失败与 Chromium Profile 持久化。",
     "1.6.18：合并官方 v1.6.17 的 Muse Video 2 / Muse Image 2 全部能力，包括 4–30 秒视频、六种画幅、官方 @Image1 / @Video1 / @Audio1 素材写法，以及 video_mode=edit / extend。",
     "认证续期修复：续签成功后立即持久化完整 Cookie 快照，One-Tap 失败原因进入错误诊断，额度读取成功会恢复真实健康状态，避免旧 Cookie 被重复使用后触发 401。",
     "运行时加固：Chromium Profile 持久化到数据卷，无其他候选账号时快速返回原错误而不再空等排队超时，并新增成功续签与代理轮换的离线回归。",
@@ -14,6 +16,8 @@
     "只需更新服务，浏览器扩展保持 1.0.3、油猴脚本保持 1.1.2；旧版扩展用户仍须在每个浏览器配置中手动重新加载 1.0.3。"
   ],
   "highlights_en": [
+    "1.6.19: fixes update checks that treated a newer local version as an available update and could overwrite custom fixes with an older upstream release. Versions now compare numerically, and managed images no longer offer updates for same-version commit drift. The production Compose pins the fork repository and MUSE2API_MANAGED_DEPLOYMENT=1 so the admin one-click updater cannot overwrite the image.",
+    "1.6.19 retains the v1.6.18 fixes: complete cookie snapshot persistence after renewal, One-Tap failure diagnostics, real account health restoration after quota success, fast failover failure, and persistent Chromium profiles.",
     "1.6.18: includes every upstream v1.6.17 Muse Video 2 / Muse Image 2 capability, including 4–30 second clips, all six aspect ratios, official @Image1 / @Video1 / @Audio1 references, and video_mode=edit / extend.",
     "Session renewal fixes: successful renewals persist the complete cookie snapshot immediately, One-Tap failures appear in diagnostics, quota success restores real account health, and rotated cookies are no longer lost before the next 401.",
     "Runtime hardening: Chromium profiles persist on the data volume, failover without another candidate returns the original error immediately instead of waiting for the queue timeout, and new offline regressions cover successful renewal and proxy rotation.",
