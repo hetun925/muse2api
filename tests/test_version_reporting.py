@@ -20,6 +20,10 @@ import app
 
 
 class VersionReportingTests(unittest.TestCase):
+    def test_fastapi_version_matches_version_json(self):
+        local = json.loads((ROOT / 'version.json').read_text(encoding='utf-8'))
+        self.assertEqual(app.app.version, local['version'])
+
     def test_version_check_never_upgrades_or_masks_version(self):
         app._UPDATE_CACHE['ts']=0
         def get(url,**kwargs):

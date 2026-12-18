@@ -38,6 +38,13 @@ Upload one product photo and get talking-head sales videos, story-style ad short
 ---
 
 
+## v1.6.18 升级事项
+
+- 同步官方 `v1.6.17` 的 Muse Video 2 / Muse Image 2 支持，包括 4–30 秒视频、六种画幅、`@Image1` / `@Video1` / `@Audio1` 与 `video_mode=edit|extend`。
+- 修复续签成功后新 Cookie 未持久化导致的 401：成功续签会立即写回完整 Cookie 快照，One-Tap 失败原因会进入错误诊断，额度成功会恢复真实账号状态。
+- Chromium Profile 持久化到 `./data/profiles`；无其他候选账号时快速返回原错误，不再空等排队超时。
+- 官方镜像：`ghcr.io/hetun925/muse2api:1.6.18`（同时提供 `v1.6.18` 与 `latest` 标签）。
+
 ## v1.6.17 升级事项
 
 - **适配 Muse Video 2 / Muse Image 2（Meta 2026-12-16 发布）**：Muse 网页已经换成新一代模型，视频单段 **4–30 秒**（实测 20 秒、30 秒原样出片，720P / 24fps / 原生音画同步），网关时长范围同步放开到 4–30 秒（超出自动收紧到边界）；`/v1/models` 新增官方模型名 `muse-video-2.0` / `muse-image-2.0`（另有 `muse-video-2` / `muse-image-2` 别名），与 `muse-video` / `muse-image` 走同一条网页通道（网页由助手自动路由，没有可切换的旧模型）。

@@ -128,7 +128,17 @@ if not log.handlers:
     log.addHandler(_h)
 
 CFG.ensure_dirs()
-app = FastAPI(title="muse2api", version="1.6.12")
+
+
+def _runtime_app_version() -> str:
+    try:
+        with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "version.json"), encoding="utf-8") as handle:
+            return str(json.load(handle).get("version") or "1.6.18")
+    except Exception:
+        return "1.6.18"
+
+
+app = FastAPI(title="muse2api", version=_runtime_app_version())
 
 # Cookie 助手脚本从 muse.ai 页面发起导入请求，需要放行该来源；
 # 浏览器扩展从 chrome-extension:// 发起，也一并放行。
