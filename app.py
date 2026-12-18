@@ -238,6 +238,8 @@ class AccountPoolManager:
                 live = [a for a in self.store.accounts if a.get("enabled", True) and a.get("cookies")]
                 if not live:
                     raise MuseAuthError("没有可用账号，请先在管理页面导入 cookie")
+                if not account_id and extra and all(a["id"] in extra for a in live):
+                    raise MuseGenerationError("没有其他可用的切换账号")
                 if not account_id and kind == "video" and not self.store.has_non_cooling_video_account(extra):
                     earliest = self.store.earliest_video_cooldown(extra)
                     if earliest and earliest > int(time.time()):
@@ -421,18 +423,23 @@ def auth(authorization: str | None = Header(default=None),
 # ------------------------- 请求模型 -------------------------
 
 def _persist_session_cookies(acc_id: str, cookies: dict, cookies_exp: dict | None) -> None:
-    """Merge cookies rotated by muse.ai into storage without confirming the session."""
+    """Persist the complete cookie snapshot returned by an engine renewal."""
     acc = store.get_account(acc_id)
     if not acc or not cookies:
         return
-    merged_raw = {**(acc.get("cookies") or {}), **{k: v for k, v in cookies.items() if v}}
-    exps_raw = {**(acc.get("cookies_exp") or {}),
-                **{k: v for k, v in (cookies_exp or {}).items() if v}}
-    merged, exps = clean_auth_cookies(merged_raw, exps_raw)
-    if merged == (acc.get("cookies") or {}) and exps == (acc.get("cookies_exp") or {}):
+    incoming, incoming_exp = clean_auth_cookies(cookies, cookies_exp)
+    old_cookies = acc.get("cookies") or {}
+    old_exp = acc.get("cookies_exp") or {}
+    preserved_exp = {}
+    for name, value in incoming.items():
+        expires_at = incoming_exp.get(name)
+        if expires_at or value == old_cookies.get(name):
+            preserved_exp[name] = expires_at or old_exp.get(name)
+    incoming, preserved_exp = clean_auth_cookies(incoming, preserved_exp)
+    if incoming == (acc.get("cookies") or {}) and preserved_exp == (acc.get("cookies_exp") or {}):
         return
     # synced_at / last_keepalive mean "session confirmed"; rotation alone does not.
-    store.update_account(acc_id, cookies=merged, cookies_exp=exps)
+    store.update_account(acc_id, cookies=incoming, cookies_exp=preserved_exp)
 
 
 engine.cookie_sink = _persist_session_cookies
@@ -2689,10 +2696,15 @@ def test_account_proxy(aid: str, req: ProxyTestRequest | None = None, _=Depends(
             result["proxy_reachable"] = True
             checked = engine.renew_session_http(acc.get("cookies") or {}, acc.get("cookies_exp"),
                                                 wake_vm=False, proxy=proxy)
+            if checked.get("cookies"):
+                _persist_session_cookies(aid, checked["cookies"], checked.get("cookies_exp"))
+                current_for_receipt = store.get_account(aid) or acc
+                identity = _proxy_test_identity(proxy, current_for_receipt.get("cookies"))
             result.update(ok=True, session_ok=True, workspace_status=checked.get("status"),
                           message="代理出口与 Muse 会话检查通过；生成能力请使用账号测试和实际任务验证")
-        except MuseAuthError:
-            result.update(session_ok=False, message="代理可连接，但 Muse 会话认证失败，请重新导入 Cookie")
+        except MuseAuthError as exc:
+            result.update(session_ok=False,
+                          message=f"代理可连接，但 Muse 会话认证失败: {str(exc)[:200]}")
         except MuseProxyError as exc:
             result["message"] = str(exc)
         except MuseSessionUnavailable as exc:
@@ -2808,6 +2820,8 @@ def relogin(_=Depends(auth)):
         with GEN_LOCK, _account_operation(acc["id"]) as selected:
             engine.start()
             engine.refresh(selected["cookies"], selected.get("cookies_exp"), account_id=selected["id"])
+            _sync_cookies(selected["id"])
+            store.mark(selected["id"], True, "会话有效")
             return {"ok": True, "account": selected["id"]}
     except HTTPException:
         raise
@@ -2838,6 +2852,7 @@ async def query_quota(aid: str, _=Depends(auth)):
                 raise MuseGenerationError("额度面板未读到有效数据；旧缓存未覆盖")
             q["checked_at"] = int(time.time())
             store.update_account(aid, quota=q)
+            store.mark(aid, True, "额度读取成功，会话有效")
             return q
 
     try:

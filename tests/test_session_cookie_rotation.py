@@ -100,6 +100,25 @@ assert applied == [NEW], applied
 assert reported == [("acc-x", NEW)], reported
 print("PASS ensure_page uses and reports the rotated cookie")
 
+# A successful assigned renewal must persist through the app cookie sink too.
+eng_ok = app.MuseEngine(SimpleNamespace(profile_dir=os.environ["MUSE2API_HOME"], login_wait=1))
+ok_page = SimpleNamespace(js=lambda script: "ready" if "readyState" in script else False,
+                          send=lambda *args, **kwargs: {}, close=lambda: None)
+applied_ok, renewed = [], {
+    "ok": True,
+    "status": "assigned",
+    "cookies": {"hatch_sess": NEW, "hatch_vml": "vml-new"},
+    "cookies_exp": {"hatch_sess": 1900020000, "hatch_vml": 1900020000},
+}
+with patch.object(eng_ok, "renew_session_http", return_value=renewed), \
+        patch.object(eng_ok, "_open_page", return_value=ok_page), \
+        patch.object(eng_ok, "_apply_cookies",
+                     side_effect=lambda page_, cookies, expires: applied_ok.append(cookies["hatch_sess"])), \
+        patch.object(eng_ok, "_wait_ws_ready", return_value=True):
+    eng_ok.ensure_page({"hatch_sess": OLD}, {}, account_id="acc-success")
+assert applied_ok == [NEW], applied_ok
+print("PASS ensure_page reports successful assigned renewal cookies")
+
 # A non-assigned response with no changed cookie stays a non-auth failure.
 acc3 = app.store.add_account({"hatch_sess": NEW}, label="steady", cookies_exp={})
 get, _ = fake_session_server()

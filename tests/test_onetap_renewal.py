@@ -132,6 +132,24 @@ def test_proactive_and_reactive_401_onetap_renewal():
     assert calls[0][0] == "POST" and calls[0][1].endswith("/restart")
 
 
+def test_reactive_onetap_failure_is_in_diagnostic():
+    reply = make_raw_response(401, {"error": "Authentication required"}, [])
+    with patch("requests.get", return_value=reply), patch.object(
+        engine_mod.MuseEngine,
+        "_renew_one_tap_with_proxy",
+        side_effect=engine_mod.MuseAuthError("One-Tap 免密续签需二次验证 (2FA)"),
+    ):
+        try:
+            engine_mod.MuseEngine.renew_session_http(
+                {"hatch_sess": "expired", ONE_TAP_COOKIE: "ot-dead"}, {}, wake_vm=False
+            )
+        except engine_mod.MuseAuthError as exc:
+            message = str(exc)
+        else:
+            raise AssertionError("401 with failed One-Tap must remain an auth error")
+    assert "/api/session HTTP 401" in message and "2FA" in message, message
+
+
 def test_host_prefix_cookie_cdp_injection_and_keepalive_due():
     eng = app.MuseEngine(SimpleNamespace(profile_dir=os.environ["MUSE2API_HOME"], login_wait=1))
     sent = []
@@ -221,5 +239,6 @@ if __name__ == "__main__":
     test_issue84_two_stage_renavigate_and_issue85_multistage_stream()
     test_account_expiry_and_due_thresholds()
     test_proactive_and_reactive_401_onetap_renewal()
+    test_reactive_onetap_failure_is_in_diagnostic()
     test_host_prefix_cookie_cdp_injection_and_keepalive_due()
     print("PASS: One-Tap proactive/reactive silent renewal, __Host- CDP cookie, and keepalive scheduler")

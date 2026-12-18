@@ -799,6 +799,7 @@ class MuseEngine:
             one_tap_renewed = False
             one_tap_pruned = False
             one_tap_attempted = False
+            one_tap_error = ""
 
             if allow_one_tap and MuseEngine.needs_one_tap_renewal(cur_cookies, cur_exp):
                 one_tap_attempted = True
@@ -814,6 +815,7 @@ class MuseEngine:
                     raise
                 except MuseAuthError as ot_auth_exc:
                     # 免密凭据本身已被上游判定失效（如 invalidNonce / 2FA / 无可用卡片），剔除死令牌避免每 15 分钟重复空刷
+                    one_tap_error = str(ot_auth_exc)
                     cur_cookies.pop(ONE_TAP_COOKIE, None)
                     cur_exp.pop(ONE_TAP_COOKIE, None)
                     one_tap_pruned = True
@@ -821,6 +823,7 @@ class MuseEngine:
                         raise
                     log.warning("【One-Tap 预续签】免密令牌已失效并自动剔除，继续使用现有 hatch_sess: %s", ot_auth_exc)
                 except Exception as ot_exc:
+                    one_tap_error = str(ot_exc)
                     if not cur_cookies.get("hatch_sess"):
                         raise
                     log.warning("【One-Tap 预续签】免密刷新未成功，继续使用现有 hatch_sess 检测: %s", ot_exc)
@@ -868,10 +871,15 @@ class MuseEngine:
                 except MuseProxyError:
                     raise
                 except Exception as ot_exc:
+                    one_tap_error = str(ot_exc)
                     log.warning("【One-Tap 401 自愈】免密重登未通过: %s", ot_exc)
 
             if r.status_code == 401:
-                raise MuseAuthError("会话认证失败 (/api/session HTTP 401)，请在官网确认登录后重新导入 cookie")
+                detail = (f"；One-Tap 自动续签失败: {one_tap_error[:160]}"
+                          if one_tap_error else "")
+                raise MuseAuthError(
+                    "会话认证失败 (/api/session HTTP 401)，请在官网确认登录后重新导入 cookie" + detail
+                )
             if r.status_code != 200:
                 hint = ("访问被拒绝，请检查服务器出口/地区/访问限制；不能据此判定 Cookie 失效"
                         if r.status_code == 403 else "上游请求未成功，请稍后重试并检查服务器网络")
@@ -1138,6 +1146,8 @@ class MuseEngine:
                 if renewed.get("cookies_exp"):
                     expires = renewed["cookies_exp"]
                 if account_id:
+                    if renewed.get("cookies") or renewed.get("one_tap_renewed"):
+                        self._report_rotated_cookies(account_id, cookies, expires)
                     last_map[account_id] = now_ts
             except (MuseAuthError, MuseProxyError):
                 raise
