@@ -555,6 +555,10 @@ class MuseEngine:
                     )
                 except Exception:  # noqa: BLE001
                     pass
+        # Root process may already be gone (crash or external kill) while
+        # crashpad/renderer children still hold chromium.log and profile locks.
+        self._kill_profile_leftovers()
+
         log_f = getattr(self, "_log", None)
         self._log = None
         if log_f is not None:
@@ -562,8 +566,6 @@ class MuseEngine:
                 log_f.close()
             except Exception:  # noqa: BLE001
                 pass
-
-        self._kill_profile_leftovers()
 
     def _kill_profile_leftovers(self):
         """Terminate orphaned browser children that still hold this instance's profile_dir.

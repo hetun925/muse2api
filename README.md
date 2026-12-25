@@ -4,7 +4,7 @@
 
 **把 Muse 网页的多模态能力变成自托管的 OpenAI / Anthropic 兼容 API 服务**
 
-[![Version](https://img.shields.io/badge/version-1.6.21-4f8cff)](https://github.com/hetun925/muse2api/releases)
+[![Version](https://img.shields.io/badge/version-1.6.22-4f8cff)](https://github.com/hetun925/muse2api/releases)
 [![Python](https://img.shields.io/badge/Python-3.10%2B-3776AB?logo=python&logoColor=white)](https://www.python.org/)
 [![FastAPI](https://img.shields.io/badge/FastAPI-0.115%2B-009688?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
 [![Docker](https://img.shields.io/badge/Docker-Ready-2496ED?logo=docker&logoColor=white)](https://www.docker.com/)
@@ -70,7 +70,18 @@ MUSE2API 是一个运行在本地服务器、NAS 或个人电脑上的多模态�
 - 版本与更新可控：管理页默认只读检查版本，需管理员确认后才执行在线更新，且保留 `.env` 与 `data/`；镜像托管模式下禁止面板覆盖源码，避免降级误覆盖。
 - **国内与飞牛 NAS 友好**：`Dockerfile` 默认使用阿里云 Debian apt 源和清华 PyPI 源（CI 构建时自动切回官方源），内置 GitHub Actions 自动构建 GHCR 镜像工作流，并提供 systemd、Nginx、Windows 控制脚本。
 
-## 当前版本：v1.6.21
+## 当前版本：v1.6.22
+
+### v1.6.22 全站体检修复与上游同步
+
+- **合并原作者最新修复**：同步 `czg86389-hub` 主线 `0ac3e59` 对超过 20 秒中文语音视频的 10–15 秒分段指令强化（分段台词隔离、静音镜头环境音、沿用尾帧保持主体与声线、FFmpeg 统一分辨率与音轨拼接，严禁提前挂载半成品），并补齐回归用例。
+- **修复 Windows 孤儿浏览器进程占用**：根 `chrome.exe` 因崩溃或 `Browser.close` 先退出时，仍按本实例 `profile_dir` 精确清理残留渲染/崩溃上报子进程，避免 Profile 锁与 `chromium.log` 被占用导致下次启动异常；同步修复浏览器测试辅助函数的进程树回收。
+- **Compose 的 `.env` 真正生效**：并发数 `MUSE2API_CONCURRENCY`、公开地址 `MUSE2API_PUBLIC_BASE`、图像/视频/对话超时、安全开关（本地文件与私网参考图抓取、工具协议、usage 估算）、存储自动清理、是否保活禁用账号等变量现在都会透传进容器；端口映射支持 `${MUSE2API_PORT:-18610}:18610`，并内置容器 `/healthz` 健康检查。
+- **版本回退一致性**：`version.json` 读取失败时，`app.version`、更新状态接口和管理页统一使用运行时版本兜底，不再回退显示陈旧的 `1.5.0`。
+- **发布流程加固**：CI 在 `main` 分支推送时只更新 `latest` 与 `sha-<短哈希>` 标签，不再覆盖 `1.6.x` 固定版本标签；只有推送 `v*` Tag 或手动触发才发布版本镜像，避免固定拉取旧版本的部署被开发提交悄悄替换。新增 Tag 自动发布 GitHub Release（含更新说明与浏览器扩展 zip）的工作流，并校验 Tag 与 `version.json` 版本号一致。
+- **文档校准**：修正 `MUSE2API_PUBLIC_BASE` 留空时媒体链接为相对路径的说明，补充 `MUSE2API_TOOL_PROTOCOL` 环境变量说明。
+
+### v1.6.21 基线特性
 
 - **多参考图与提示词增强**：原图提取严格限定在当前查看器弹窗内新加载的图片，避免多图编辑误取参考图；单图提示词含 `[图1]` / `@Image1` 时生成附件角色对照而不强绑首帧；生成指令减少出图/出片前的反复确认。
 - **视频调度与额度冷却升级**：LRU 公平轮询与同出口避让、周额度 `weekly_reset` 冷却、地区限制自动冷却与改代理后解除、异代理故障转移、按视频时长分级超时。
@@ -108,9 +119,9 @@ MUSE2API 是一个运行在本地服务器、NAS 或个人电脑上的多模态�
 
 适用平台：Linux 服务器、飞牛 NAS（fnOS）、群晖/威联通（支持 Compose v2）、Docker Desktop。
 
-默认镜像：`ghcr.io/hetun925/muse2api:1.6.21`
+默认镜像：`ghcr.io/hetun925/muse2api:1.6.22`
 
-> **镜像可见性说明**：当前 GHCR 包默认可能为私有状态。如果拉取时提示 `unauthorized` 或 `denied`，请先在服务器登录 GHCR，或在 GitHub 的 `Packages → muse2api → Package settings` 中将包可见性改为 Public。关联仓库的 CI 已配置 `GHCR_TOKEN` 时，推送到 `main` 或 `v*` 标签会自动构建并更新镜像。
+> **镜像可见性说明**：当前 GHCR 包默认可能为私有状态。如果拉取时提示 `unauthorized` 或 `denied`，请先在服务器登录 GHCR，或在 GitHub 的 `Packages → muse2api → Package settings` 中将包可见性改为 Public。关联仓库的 CI 已配置 `GHCR_TOKEN`：推送到 `main` 会更新 `latest` 与 `sha-<短哈希>`，推送 `v*` 标签（或手动运行）才会发布对应的固定版本镜像并自动创建/更新 GitHub Release。
 
 ```bash
 # 1. 克隆仓库
@@ -155,23 +166,22 @@ http://<服务器IP>:18610/admin
 
 `docker-compose.yml` 已为本项目预设以下参数：
 
-- 镜像：`${MUSE2API_IMAGE:-ghcr.io/hetun925/muse2api:1.6.21}`
-- 版本检查仓库：`MUSE2API_REPOSITORY=hetun925/muse2api`
-- 托管部署模式：`MUSE2API_MANAGED_DEPLOYMENT=1`（禁止管理页直接覆盖容器内源码）
+- 镜像：`${MUSE2API_IMAGE:-ghcr.io/hetun925/muse2api:1.6.22}`
+- 版本检查仓库：`MUSE2API_REPOSITORY=${MUSE2API_REPOSITORY:-hetun925/muse2api}`
+- 托管部署模式：`MUSE2API_MANAGED_DEPLOYMENT=${MUSE2API_MANAGED_DEPLOYMENT:-1}`（默认禁止管理页直接覆盖容器内源码）
 - 数据挂载：`./data:/app/data` 与 `./data/profiles:/root/muse2api-profiles`
 - 共享内存：`shm_size: 2gb`，降低 Chromium 多标签渲染因 `/dev/shm` 不足崩溃的概率
-- 端口映射：宿主机 `18610` → 容器 `18610`
+- 端口映射：宿主机 `${MUSE2API_PORT:-18610}` → 容器 `18610`
+- 健康检查：内置 `GET /healthz` 容器健康检查
 
-**注意 Compose 的环境变量传递范围**：Compose 的 `environment:` 只把显式列出的变量传进容器。`MUSE2API_CONCURRENCY`、`MUSE2API_REF_IMAGE_LOCAL_FILES` 等变量即使写进 `.env`，也不会自动进入容器。需要调整时，请在 `docker-compose.yml` 的 `environment:` 列表中追加，例如：
+**Compose 的环境变量传递**：`.env.example` 中列出的常用运行变量均已通过 `environment:` 透传进容器（含 `${VAR:-默认值}` 回退）。修改 `.env` 后执行 `docker compose up -d --force-recreate` 即可生效。只有未在 Compose 中列出的变量才需要手动追加到 `environment:`，例如：
 
 ```yaml
     environment:
-      - MUSE2API_KEY=${MUSE2API_KEY:-}
-      - MUSE2API_CONCURRENCY=2
-      - MUSE2API_PUBLIC_BASE=https://api.example.com
+      - MUSE2API_CORS_ORIGINS=${MUSE2API_CORS_ORIGINS:-}
 ```
 
-修改宿主机端口请改 `ports` 中冒号左侧的值（如 `"8080:18610"`），而不是只改 `.env` 的 `MUSE2API_PORT`。
+修改宿主机端口可直接在 `.env` 设置 `MUSE2API_PORT=8080`，或直接改 `ports` 左侧（如 `"8080:18610"`）；容器内部监听端口仍保持 `18610`。
 
 #### 镜像更新与版本固定
 
@@ -183,7 +193,7 @@ docker compose up -d --force-recreate
 如需固定某个镜像版本，在 `.env` 中设置：
 
 ```dotenv
-MUSE2API_IMAGE=ghcr.io/hetun925/muse2api:1.6.21
+MUSE2API_IMAGE=ghcr.io/hetun925/muse2api:1.6.22
 ```
 
 **不要**在 `docker compose down` 时加 `-v` 或手动删除 `./data`；备份时请完整备份整个 `./data` 目录（其中包含账号 Cookie、自动生成的 API Key、任务记录和生成的媒体）。
@@ -552,10 +562,10 @@ MUSE2API_REF_IMAGE_PRIVATE_FETCH=1
 | 变量 | 代码默认值 | 说明 |
 |---|---|---|
 | `MUSE2API_KEY` | 空（自动生成） | 管理台与 API 密钥；生产环境强烈建议显式设置。Docker 留空时生成到 `data/muse2api.key`，源码模式写入 `.env` |
-| `MUSE2API_IMAGE` | `ghcr.io/hetun925/muse2api:1.6.21` | Compose 使用的镜像标签，仅在 Compose 中读取 |
+| `MUSE2API_IMAGE` | `ghcr.io/hetun925/muse2api:1.6.22` | Compose 使用的镜像标签，仅在 Compose 中读取 |
 | `MUSE2API_HOST` | `0.0.0.0` | HTTP 服务监听地址（Windows 控制脚本未配置时默认 `127.0.0.1`） |
-| `MUSE2API_PORT` | `18610` | HTTP 服务监听端口（Compose 端口映射需在 `ports` 修改） |
-| `MUSE2API_PUBLIC_BASE` | 空 | 对外公开 Base URL（如 `https://api.example.com`），用于生成媒体链接；留空按请求来源生成 |
+| `MUSE2API_PORT` | `18610` | HTTP 服务监听端口（Compose 中映射宿主机 `${MUSE2API_PORT:-18610}` 到容器 `18610`） |
+| `MUSE2API_PUBLIC_BASE` | 空 | 对外公开 Base URL（如 `https://api.example.com`），用于生成媒体绝对链接与管理页接入地址；留空时媒体链接返回相对路径，管理页按当前访问来源展示 |
 | `MUSE2API_CHROMIUM` | 自动探测 | Chromium / Chrome / Edge 可执行文件路径；Docker 内为 `/usr/bin/chromium` |
 | `MUSE2API_CDP_PORT` | `19210` | Chromium 远程调试端口，多实例运行时需错开 |
 | `MUSE2API_PROFILE_ROOT` | `~/muse2api-profiles` | 浏览器 Profile 根目录；Docker 默认挂载在 `/root/muse2api-profiles` |
@@ -575,6 +585,7 @@ MUSE2API_REF_IMAGE_PRIVATE_FETCH=1
 | `MUSE2API_REF_IMAGE_LOCAL_FILES` | `0` | 设为 `1` 允许读取服务器本地参考文件路径（高风险，仅可信环境） |
 | `MUSE2API_REF_IMAGE_PRIVATE_FETCH` | `0` | 设为 `1` 允许抓取内网/本机参考 URL（高风险，仅可信环境） |
 | `MUSE2API_ESTIMATE_USAGE` | `0` | 设为 `1` 对对话接口按字符粗估 `usage` 并加 `X-Muse2api-Usage: estimated` 响应头 |
+| `MUSE2API_TOOL_PROTOCOL` | `0` | 设为 `1` 开启工具调用协议适配注入与解析（默认关闭，避免模型拒绝伪工具调用） |
 | `MUSE2API_CORS_ORIGINS` | `*` | 跨域允许来源，多个用英文逗号分隔；如需限制网页跨域来源可显式配置 |
 | `MUSE2API_DOWNLOAD_TEMP_TTL` | `7200` | 下载临时目录保留秒数（最小 600 秒） |
 | `MUSE2API_MEDIA_RETENTION_DAYS` | `0` | 媒体自动清理天数，`0` 表示永不自动删除 |

@@ -16,10 +16,22 @@ def main():
 
     assert f"muse2api:{version}" in compose, f"Compose default image must match version.json {version}"
     assert not re.search(r"^version:", compose, re.M), "Compose top-level version field is obsolete"
-    assert "MUSE2API_REPOSITORY=hetun925/muse2api" in compose
-    assert "MUSE2API_MANAGED_DEPLOYMENT=1" in compose
+    assert "MUSE2API_REPOSITORY=${MUSE2API_REPOSITORY:-hetun925/muse2api}" in compose
+    assert "MUSE2API_MANAGED_DEPLOYMENT=${MUSE2API_MANAGED_DEPLOYMENT:-1}" in compose
     assert "./data/profiles:/root/muse2api-profiles" in compose
     assert f"ghcr.io/hetun925/muse2api:{version}" in readme, "README image tag must match version.json"
+    for env_key in (
+        "MUSE2API_PUBLIC_BASE", "MUSE2API_IMAGE_TIMEOUT",
+        "MUSE2API_VIDEO_TIMEOUT", "MUSE2API_CHAT_TIMEOUT", "MUSE2API_CONCURRENCY",
+        "MUSE2API_KEEPALIVE_DISABLED_ACCOUNTS", "MUSE2API_REF_IMAGE_LOCAL_FILES",
+        "MUSE2API_REF_IMAGE_PRIVATE_FETCH", "MUSE2API_ESTIMATE_USAGE",
+        "MUSE2API_TOOL_PROTOCOL", "MUSE2API_DOWNLOAD_TEMP_TTL",
+        "MUSE2API_MEDIA_RETENTION_DAYS",
+    ):
+        assert f"{env_key}=${{{env_key}:-" in compose, f"Compose must forward {env_key} from .env"
+    assert "${MUSE2API_PORT:-18610}:18610" in compose, "Compose host port must be configurable via MUSE2API_PORT"
+    assert "healthcheck:" in compose and "/healthz" in compose
+    assert "MUSE2API_TOOL_PROTOCOL=" in (ROOT / ".env.example").read_text(encoding="utf-8")
 
     assert "ENV MUSE2API_DOCKER=1" in dockerfile
     assert "ARG APT_MIRROR=" in dockerfile and "ARG PIP_INDEX_URL=" in dockerfile
@@ -37,6 +49,12 @@ def main():
     assert wf.is_file(), "GitHub Actions GHCR build workflow is missing"
     text = wf.read_text(encoding="utf-8")
     assert "packages: write" in text and "ghcr.io/" in text and "docker/build-push-action@v6" in text
+    assert "${{ github.ref }}" in text and "refs/tags/v*" in text, "Version tags must only be pushed for tag/dispatch builds"
+    release_wf = ROOT / ".github" / "workflows" / "release.yml"
+    assert release_wf.is_file(), "GitHub Release workflow is missing"
+    release_text = release_wf.read_text(encoding="utf-8")
+    assert 'tags:\n      - "v*"' in release_text and "contents: write" in release_text
+    assert "gh release create" in release_text and "muse2api-extension.zip" in release_text
 
     app_src = (ROOT / "app.py").read_text(encoding="utf-8")
     assert "x-access-token:{token}@" not in app_src

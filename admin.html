@@ -3523,8 +3523,8 @@ async function loadRepoStatus(force){
     const desc = $('repoStatusDesc');
     const box = $('repoCommitsBox');
     const banner = $('updateBanner');
-    const lVer = 'v' + (s.local_version || '1.5.0');
-    const rVer = 'v' + (s.remote_version || s.local_version || '1.5.0');
+    const lVer = 'v' + (s.local_version || 'unknown');
+    const rVer = 'v' + (s.remote_version || s.local_version || 'unknown');
 
     // Managed images may intentionally pin an earlier commit of the same release.
     const sameRelease = s.managed_deployment && s.has_update && !s.check_error &&

@@ -135,9 +135,9 @@ CFG.ensure_dirs()
 def _runtime_app_version() -> str:
     try:
         with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "version.json"), encoding="utf-8") as handle:
-            return str(json.load(handle).get("version") or "1.6.21")
+            return str(json.load(handle).get("version") or "1.6.22")
     except Exception:
-        return "1.6.21"
+        return "1.6.22"
 
 
 app = FastAPI(title="muse2api", version=_runtime_app_version())
@@ -1345,10 +1345,13 @@ def build_video_prompt(r: VideoRequest, kinds: list[str] | None = None) -> str:
         second = dur - first
         parts.append(
             f"长视频中文语音防乱码强制分段规范（重要）：本片总时长 {dur} 秒且含中文台词/画外音，"
-            f"严禁单次调用 {dur} 秒一口气直出；必须在沙盒内按分镜自然切点拆成 2～3 段，"
-            f"每段严格控制在 10–15 秒以内，时长之和严格等于 {dur} 秒（例如 {first}s+{second}s）。"
-            "每段只传入对应时间段的分镜与台词，后一段沿用前段尾帧保持人物、场景和声线一致；"
-            f"中间片段仅在沙盒本地暂存并用内置 ffmpeg 拼接，最终只交付唯一一条完整 {dur} 秒成品视频文件"
+            "底层视频模型单次直出超过 18–20 秒容易造成后半段发音粘连、跨镜抢念或尾音复读。"
+            f"严禁单次调用 {dur} 秒一口气直出；必须在沙盒内按分镜时间轴自然切点拆分为 2～3 段生成"
+            f"（每段严格控制在 10–15 秒以内，各段时长之和严格等于 {dur} 秒，例如 {first}s+{second}s 或 10s×3）："
+            "每段只传入该时间段对应的分镜与台词，严禁把后段台词塞进前段提前抢念；无台词镜头保持纯配乐/环境音，"
+            "台词偏密时适度精简并留出自然呼吸，不吞字、不重复念词；后一段沿用前段尾帧并结合本次上传的原参考素材，"
+            f"保持人物、商品、场景和声线一致。所有中间分段仅在沙盒本地暂存并用内置 ffmpeg 无缝拼接为统一分辨率与音轨的完整 {dur} 秒视频，"
+            f"严禁提前挂载单段半成品，最终只交付唯一一条完整 {dur} 秒成品视频文件"
         )
     parts.append(
         "通道要求：请直接使用 Muse 内置通道按上述 brief 立即生成并交付成品视频文件，"
@@ -3705,7 +3708,7 @@ def _read_local_version() -> dict:
                 return obj
     except Exception:
         pass
-    return {"version": "1.5.0", "highlights": []}
+    return {"version": _runtime_app_version(), "highlights": []}
 
 
 def _version_key(value: str) -> tuple[int, ...]:

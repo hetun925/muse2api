@@ -31,6 +31,19 @@ jobs:
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
           echo "short_sha=${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
           echo "IMAGE=$REPO_LC" >> "$GITHUB_OUTPUT"
+          TAGS="ghcr.io/${REPO_LC}:latest"$'\n'"ghcr.io/${REPO_LC}:sha-${GITHUB_SHA::7}"
+          if [[ "${{ github.ref }}" == refs/tags/v* || "${{ github.event_name }}" == "workflow_dispatch" ]]; then
+            TAGS="${TAGS}"$'\n'"ghcr.io/${REPO_LC}:${VERSION}"$'\n'"ghcr.io/${REPO_LC}:v${VERSION}"
+            if [[ "${{ github.ref }}" == refs/tags/* && "${{ github.ref_name }}" != "v${VERSION}" ]]; then
+              echo "::error::Tag ${{ github.ref_name }} does not match version.json (${VERSION})"
+              exit 1
+            fi
+          fi
+          {
+            echo "tags<<EOF"
+            echo "$TAGS"
+            echo "EOF"
+          } >> "$GITHUB_OUTPUT"
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
@@ -53,7 +66,4 @@ jobs:
             APT_MIRROR=deb.debian.org
             PIP_INDEX_URL=https://pypi.org/simple
           tags: |
-            ghcr.io/${{ steps.ver.outputs.IMAGE }}:${{ steps.ver.outputs.version }}
-            ghcr.io/${{ steps.ver.outputs.IMAGE }}:v${{ steps.ver.outputs.version }}
-            ghcr.io/${{ steps.ver.outputs.IMAGE }}:latest
-            ghcr.io/${{ steps.ver.outputs.IMAGE }}:sha-${{ steps.ver.outputs.short_sha }}
+            ${{ steps.ver.outputs.tags }}

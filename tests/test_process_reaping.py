@@ -64,7 +64,9 @@ class ProcessReapingTests(unittest.TestCase):
             eng.proc = proc
             eng._log = log_file
 
-            eng.stop()
+            with patch.object(eng, "_kill_profile_leftovers") as cleanup_leftovers:
+                eng.stop()
+            cleanup_leftovers.assert_called_once_with()
 
             self.assertIsNone(eng.proc)
             self.assertIsNone(eng._log)
@@ -82,7 +84,9 @@ class ProcessReapingTests(unittest.TestCase):
             eng.proc = proc
             eng._log = log_file
 
-            eng.stop()
+            with patch.object(eng, "_kill_profile_leftovers") as cleanup_leftovers:
+                eng.stop()
+            cleanup_leftovers.assert_called_once_with()
 
             self.assertIsNone(eng.proc)
             self.assertTrue(log_file.closed)

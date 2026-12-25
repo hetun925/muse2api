@@ -24,6 +24,19 @@ class VersionReportingTests(unittest.TestCase):
         local = json.loads((ROOT / 'version.json').read_text(encoding='utf-8'))
         self.assertEqual(app.app.version, local['version'])
 
+    def test_version_fallbacks_never_report_stale_release(self):
+        expected = json.loads((ROOT / 'version.json').read_text(encoding='utf-8'))['version']
+        real_open = open
+
+        def fake_open(path, *args, **kwargs):
+            if str(path).endswith('version.json'):
+                raise FileNotFoundError('fixture')
+            return real_open(path, *args, **kwargs)
+
+        with patch('builtins.open', side_effect=fake_open):
+            self.assertEqual(app._runtime_app_version(), expected)
+            self.assertEqual(app._read_local_version()['version'], expected)
+
     def test_newer_local_version_does_not_offer_downgrade(self):
         seen = []
         def get(url, **kwargs):

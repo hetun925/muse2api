@@ -92,20 +92,26 @@ def main():
         print("PASS: duration-aware tiered video timeouts (420s / 600s / 840s)")
 
         zh_30_vo = app.build_video_prompt(V(
-            prompt='[镜头1｜0-5s] {品牌女声画外音用中文说：“下午茶怕买到放久发硬的糕点。”}',
+            prompt='[镜头1｜0-5s] {品牌女声画外音用中文说：“下午茶怕买到放久发硬的糕点。”}\n[镜头6｜25-30s] {品牌女声画外音用中文说：“把热乎蓬松的咸甜带回家。”}',
             duration=30, aspect_ratio="9:16"
         ))
         assert "长视频中文语音防乱码强制分段规范" in zh_30_vo and "15s+15s" in zh_30_vo
+        assert "严禁把后段台词塞进前段提前抢念" in zh_30_vo
+        assert "无缝拼接为统一分辨率与音轨" in zh_30_vo
         zh_15_vo = app.build_video_prompt(V(
             prompt='[镜头1｜0-5s] {旁白说：“十五秒短片直出即可。”}', duration=15, aspect_ratio="9:16"
         ))
         assert "长视频中文语音防乱码强制分段规范" not in zh_15_vo
         zh_30_mute = app.build_video_prompt(V(
-            prompt="【画面文字规则】画面里不要出现任何字幕、台词文字，台词只用声音说出来。全片无台词，人物不出声。",
+            prompt="【画面文字规则】画面里不要出现任何字幕、台词文字，台词只用声音说出来。\n航拍雪山云海日出延时摄影，全片无台词，画面中人物不出声，无说话口型，无对白",
             duration=30, aspect_ratio="16:9"
         ))
         assert "长视频中文语音防乱码强制分段规范" not in zh_30_mute
-        print("PASS: >20s Chinese speech segmentation rule")
+        en_30 = app.build_video_prompt(V(
+            prompt='Host says: "Welcome back to our 30 second product review!"', duration=30, aspect_ratio="16:9"
+        ))
+        assert "长视频中文语音防乱码强制分段规范" not in en_30
+        print("PASS: >20s Chinese speech segmentation rule (10–15s + ffmpeg stitch)")
 
 
 if __name__ == "__main__":
