@@ -1,0 +1,25 @@
+{
+  "version": "1.6.21",
+  "updated_at": "2026-12-25",
+  "repo": "https://github.com/hetun925/muse2api",
+  "highlights": [
+    "1.6.21 多参考图与提示词体验：查看器取原图严格限定在弹窗内新加载的图片并排除已挂载参考图，避免多图编辑误返参考图或误拉黑缩略图；单图提示词含 [图1]/@Image1 时自动生成附件对照且不强绑首帧；生图与视频直出指令减少生成前反复确认。",
+    "视频调度与额度管理：视频选号采用最久未用（LRU）优先并避开近期失败代理出口，支持 24 小时滚动额度与 7 天/周额度识别，优先按额度快照 weekly_reset 时间冷却；地区受限自动冷却并在修改代理后解除，送达失败自动切换不同代理出口的健康账号。",
+    "引擎与上传稳定性：参考图共享 8 MiB 内联预算并通过 FFmpeg 公平预压缩为 JPEG，附件被拒收时快速失败；区分生成中状态与完成声明并保留 30 秒交付复核宽限；首轮导航重发等待支持 MUSE2API_FIRST_NAV_WAIT（默认 12 秒）调整；按时长分级视频超时（420/600/840 秒）并兼容 seconds 字段。",
+    "账号会话与托管能力：One-Tap 静默续签、续签与代理测试后的完整 Cookie 快照持久化、One-Tap 失败原因诊断、额度读取成功恢复账号健康状态、无候选账号快速失败、Chromium Profile 数据卷持久化；Dockerfile 默认采用阿里云 apt 源与清华 PyPI 源，适配国内网络和飞牛 NAS。",
+    "部署与更新安全：Compose 默认使用镜像 ghcr.io/hetun925/muse2api:1.6.21 并固定 MUSE2API_REPOSITORY=hetun925/muse2api 与托管部署模式，防止面板误覆盖镜像代码；支持数据卷持久化自动生成的 API Key；版本更新支持独立 GitHub 加速前缀与代理，配置令牌时默认不向公共加速站发送凭据；Windows 后台检查版本不弹命令行窗口。",
+    "长视频与多模态接口：支持 OpenAI Chat Completions、Responses、Anthropic Messages（纯文本）及视频 content 下载流；超过 20 秒且包含中文台词的长视频自动按 10–15 秒分段生成并用 FFmpeg 拼接，分段状态不会误判为最终成品。",
+    "全站安全与健壮性加固：修复管理页账号标签与媒体文件名的存储型 XSS、扩展弹窗与油猴脚本的 HTML 注入风险、更新 Cookie 时沿用旧过期时间、队列配置损坏导致启动异常、非阻塞锁参数兼容、CDP 断连空转与 socket 超时恢复、非视频任务误用视频接口等问题，并补齐鉴权与代理校验边界。",
+    "浏览器扩展已升级至 1.0.4（安全加固与当前窗口 Cookie 隔离），更新服务后请在每个浏览器个人资料中手动重新加载扩展；油猴脚本同步更新至 1.1.3。"
+  ],
+  "highlights_en": [
+    "1.6.21 references & prompts: scopes full-size lightbox extraction strictly to newly mounted dialog images while excluding mounted references, emits attachment legends for single-image [图1]/@Image1 prompts without forcing frame-0 I2V, and reduces pre-generation confirmation pauses.",
+    "Video scheduling & quotas: least-recently-used (LRU) account selection with failed-proxy avoidance, 24-hour and weekly quota detection with weekly_reset-based cooldown, region-limit cooldown cleared on proxy change, and cross-proxy failover on unconfirmed delivery.",
+    "Engine & upload resilience: fair-share 8 MiB inline image budget with FFmpeg JPEG pre-compression, fast-fail on composer attachment rejection, pending-vs-completion bubble classification with a 30-second delivery grace, configurable MUSE2API_FIRST_NAV_WAIT (default 12s), and duration-tiered default video timeouts (420/600/840s) with seconds alias support.",
+    "Account sessions & self-hosting: One-Tap silent renewal with full cookie snapshot persistence, actionable One-Tap failure diagnostics, health recovery after successful quota reads, fast failure when no candidate accounts remain, persistent Chromium profiles, and China-friendly Aliyun apt / Tsinghua PyPI defaults in Dockerfile for NAS and fnOS deployments.",
+    "Deployment & updater hardening: Compose pins ghcr.io/hetun925/muse2api:1.6.21 with MUSE2API_REPOSITORY=hetun925/muse2api and managed-deployment protection, durable API key storage in the data volume, updater-only GitHub mirror/proxy settings that avoid sending tokens to public mirrors by default, and hidden Git console windows on Windows.",
+    "Long-form video & multimodal APIs: OpenAI Chat Completions, Responses, Anthropic Messages (text-only) and video content download endpoints; Chinese-dialogue videos over 20 seconds are generated in 10–15 second segments and joined via FFmpeg without mistaking in-progress segments for final delivery.",
+    "Full-site security & stability audit: fixes stored XSS in admin labels/media names, HTML injection in extension popup and userscript, stale cookie expiry reuse on replacement, startup crash on corrupted queue config, non-blocking lock parameters, CDP disconnect spin/socket timeout restoration, and non-video tasks queried through video routes.",
+    "Browser extension updated to 1.0.4 (security hardening and per-window cookie store isolation); reload the unpacked extension manually in every browser profile after updating the server. Userscript updated to 1.1.3."
+  ]
+}
