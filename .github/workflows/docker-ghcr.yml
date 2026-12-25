@@ -67,3 +67,18 @@ jobs:
             PIP_INDEX_URL=https://pypi.org/simple
           tags: |
             ${{ steps.ver.outputs.tags }}
+
+      - name: Keep only latest 2 GHCR versions
+        env:
+          PYTHONUTF8: "1"
+        run: |
+          TOKEN="${{ secrets.GHCR_TOKEN || secrets.GITHUB_TOKEN }}"
+          SCOPE="user"
+          OWNER_TYPE="$(python3 -c "import json,urllib.request; req=urllib.request.Request('https://api.github.com/repos/${{ github.repository }}', headers={'Authorization':'Bearer $TOKEN','User-Agent':'ci'}); print(json.load(urllib.request.urlopen(req))['owner']['type'])")"
+          if [ "$OWNER_TYPE" = "Organization" ]; then SCOPE="orgs"; fi
+          python3 tools/prune_ghcr_versions.py \
+            --owner "${{ github.repository_owner }}" \
+            --package muse2api \
+            --token "$TOKEN" \
+            --scope "$SCOPE" \
+            --keep-releases 2
