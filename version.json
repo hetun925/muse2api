@@ -3,7 +3,7 @@
   "updated_at": "2026-12-25",
   "repo": "https://github.com/hetun925/muse2api",
   "highlights": [
-    "1.6.22 全站体检修复与上游同步：合入原作者最新长视频中文语音分段强化指令（逐段台词隔离、无台词镜头环境音、尾帧衔接、统一音画参数后用 FFmpeg 拼接且只交付完整成品）并补齐边界回归用例；修复 version.json 读取失败时更新状态与管理页回退显示陈旧 1.5.0 版本的问题。",
+    "1.6.22 全站体检与长视频生成增强：强化超过 20 秒中文语音视频的长视频分段生成指令（逐段台词隔离、无台词镜头环境音、尾帧衔接保持主体与声线、统一音画参数后用 FFmpeg 拼接且只交付完整成品）并补齐边界回归用例；修复 version.json 读取失败时更新状态与管理页回退显示陈旧 1.5.0 版本的问题。",
     "Windows 孤儿浏览器清理：根 chrome.exe 崩溃或 Browser.close 先退出时，仍按当前实例 Profile 路径精确终止残留渲染与崩溃上报子进程，避免 Profile 锁与 chromium.log 被占用导致后续启动失败；同步加固浏览器回归测试的进程树回收。",
     "Compose .env 透传、健康检查与发布加固：MUSE2API_CONCURRENCY、MUSE2API_PUBLIC_BASE、三类生成超时、参考图安全开关、用量估算、工具协议与存储清理等变量支持在 .env 配置后透传容器；宿主机端口支持 MUSE2API_PORT 覆盖，并新增容器 /healthz 健康检查；CI 仅在 Tag 或手动触发时发布固定版本镜像标签（main 仅更新 latest/sha），新增 Tag 自动创建/更新 GitHub Release（含扩展 zip 资产）工作流。",
     "1.6.21 多参考图与提示词体验：查看器取原图严格限定在弹窗内新加载的图片并排除已挂载参考图，避免多图编辑误返参考图或误拉黑缩略图；单图提示词含 [图1]/@Image1 时自动生成附件对照且不强绑首帧；生图与视频直出指令减少生成前反复确认。",
@@ -16,7 +16,7 @@
     "浏览器扩展已升级至 1.0.4（安全加固与当前窗口 Cookie 隔离），更新服务后请在每个浏览器个人资料中手动重新加载扩展；油猴脚本同步更新至 1.1.3。"
   ],
   "highlights_en": [
-    "1.6.22 audit & upstream sync: merges upstream long-video Chinese speech segmentation hardening (per-segment dialogue isolation, ambience for silent shots, tail-frame continuity, unified-resolution/audio FFmpeg stitching with single final deliverable) plus regression cases, and fixes stale 1.5.0 version fallbacks in update status.",
+    "1.6.22 audit & long-video speech hardening: strengthens 10–15s Chinese-dialogue segmentation for videos over 20s (per-segment dialogue isolation, ambience for silent shots, tail-frame continuity for consistent subject and voice, unified-resolution/audio FFmpeg stitching with single final deliverable) plus regression cases, and fixes stale 1.5.0 version fallbacks in update status.",
     "Orphan browser cleanup on Windows: orphaned renderer/crashpad processes holding the instance profile and chromium.log are reaped even when the root chrome.exe exits first on crash or Browser.close; browser test teardown hardened accordingly.",
     "Compose .env pass-through, healthcheck & release hardening: concurrency, public_base, generation timeouts, reference-image safety toggles, usage estimation, tool protocol and storage cleanup settings now pass from .env into containers; host port supports MUSE2API_PORT override and a container /healthz healthcheck is built in; CI only publishes fixed version tags on tags/manual dispatch (main updates latest/sha only) and a new workflow publishes GitHub Releases automatically on v* tags.",
     "1.6.21 references & prompts: scopes full-size lightbox extraction strictly to newly mounted dialog images while excluding mounted references, emits attachment legends for single-image [图1]/@Image1 prompts without forcing frame-0 I2V, and reduces pre-generation confirmation pauses.",
