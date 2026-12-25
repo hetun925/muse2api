@@ -123,7 +123,7 @@ MUSE2API 是一个运行在本地服务器、NAS 或个人电脑上的多模态�
 
 > **镜像可见性说明**：如果拉取时提示 `unauthorized` 或 `denied`，说明 GHCR 包当前为私有状态，需先在服务器执行 `docker login ghcr.io -u hetun925`，或在 GitHub 的 `Packages → muse2api → Package settings` 中将包可见性改为 Public。关联仓库的 CI 已配置 `GHCR_TOKEN`：推送到 `main` 会更新 `latest` 与 `sha-<短哈希>`，推送 `v*` 标签（或手动运行）才会发布对应的固定版本镜像并自动创建/更新 GitHub Release。
 >
-> **镜像自动保留最新 2 个版本**：每次镜像构建并推送成功后，工作流会自动运行 `tools/prune_ghcr_versions.py --keep-releases 2`，只保留最新两个正式版本（如 `1.6.22`、`1.6.21`）以及 `latest` 指向的镜像（连同它们引用的子层），自动清理旧版本标签、游离的 `sha-*` 标签和过期的无引用孤儿构建层。若工作流提示 `token lacks delete:packages`，请在仓库 `Settings → Secrets and variables → Actions` 中把 `GHCR_TOKEN` 换成具备 `write:packages` 和 `delete:packages` 权限的 PAT。
+> **镜像自动保留最新 2 个版本**：每次镜像构建并推送成功后，工作流会自动运行 `tools/prune_ghcr_versions.py --keep-releases 2`，只保留最新两个正式版本（如 `1.6.22`、`1.6.21`）以及 `latest` 指向的镜像（连同它们引用的子层），自动清理其余旧版本标签、多余的 `sha-*` 标签（默认 60 分钟宽限期只保护未打标签的子层，防止并发构建被中断）。若工作流提示 `token lacks delete:packages`，请在仓库 `Settings → Secrets and variables → Actions` 中把 `GHCR_TOKEN` 换成具备 `write:packages` 和 `delete:packages` 权限的 PAT。
 
 ```bash
 # 1. 克隆仓库

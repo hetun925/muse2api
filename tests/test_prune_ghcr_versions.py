@@ -25,6 +25,7 @@ def main():
         v(6, "sha256:old", ["1.6.20"], "2026-12-25T08:00:00Z"),
         v(7, "sha256:old-child", [], "2026-12-25T08:00:00Z"),
         v(8, "sha256:orphan", ["sha-orphan"], "2026-12-20T08:00:00Z"),
+        v(9, "sha256:main-latest", ["sha-def5678"], "2099-12-25T12:00:00Z"),
     ]
     roots, labels = pruner.choose_protected_roots(versions, keep_releases=2)
     assert labels == ["1.6.21", "1.6.22"], labels

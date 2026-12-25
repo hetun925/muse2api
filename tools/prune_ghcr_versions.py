@@ -134,8 +134,11 @@ def main() -> int:
     for v in versions:
         if v["name"] in protected_digests:
             continue
+        tags = v.get("metadata", {}).get("container", {}).get("tags", [])
         age = now - parse_time(v["created_at"])
-        if age < args.grace_minutes * 60:
+        # Non-release tags (like sha-*) on unprotected manifests are removed
+        # immediately; untagged child/orphan entries respect the grace window.
+        if not tags and age < args.grace_minutes * 60:
             continue
         to_delete.append(v)
 
