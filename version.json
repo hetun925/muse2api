@@ -1,17 +1,17 @@
 {
-  "version": "1.6.34",
+  "version": "1.6.35",
   "updated_at": "2026-12-26",
   "repo": "https://github.com/hetun925/muse2api",
   "highlights": [
-    "1.6.34 第九轮全站体检、底层稳定性加固与密钥轮换/批量禁用：CDP.send() 捕获断开与 Socket 异常统一转为 CDPConnectionClosed；HTTPProxyRelay 启用 allow_reuse_address 并支持 UTF-8 代理账号密码（不再抛 UnicodeEncodeError）；/v1/responses 与 /v1/messages 在下载参考图片前优先校验子密钥模型权限（无权限直接 403）。",
-    "新增管理功能：子 API Key 一键轮换接口（POST /admin/apikeys/{kid}/rotate）与「轮换」按钮（保留模型/账号权限范围并自动复制新密钥）；账号池一键禁用异常账号接口（POST /admin/accounts/disable-error）与「禁用异常」按钮（自动跳过繁忙账号）。",
-    "1.6.33 延续：修复远端版本读取失败（Contents API / tarball 回退）并默认开启 Docker 一键在线升级。",
+    "1.6.35 第十轮全站安全加固与审计日志：新增全局 HTTP 安全响应头（X-Content-Type-Options、Referrer-Policy、X-Frame-Options、Permissions-Policy、管理接口 Cache-Control: no-store）；/v1/media/* 启用 CSP default-src 'none'; sandbox 且对 .svg/.html/.htm/.xml 强制作为附件下载，彻底杜绝存储型 XSS；store.py 在 POSIX 下强制落盘权限为 0600。",
+    "防爆破与操作审计：新增按 IP 滑动窗口认证失败限流（MUSE2API_AUTH_FAIL_LIMIT，默认 30 次/分钟，超限返回 429 + Retry-After）；新增脱敏安全与操作审计日志（GET /admin/audit，内存保留最近 200 条）与系统设置页「安全与操作审计日志」面板，追踪密钥轮换、子密钥变更、账号增删、清理与在线升级事件。",
+    "1.6.34 延续：CDP/代理底层加固、对话全接口鉴权前置、子密钥一键轮换与异常账号一键禁用。",
     "配套版本：浏览器扩展 1.0.4、油猴脚本 1.1.3，更新服务即可生效。"
   ],
   "highlights_en": [
-    "1.6.34 round-9 audit & hardening: wraps closed-socket/transport errors in CDP.send() as CDPConnectionClosed; enables allow_reuse_address and UTF-8 credential encoding in HTTPProxyRelay; enforces sub-key model access on /v1/responses and /v1/messages before downloading reference images.",
-    "New admin actions: adds POST /admin/apikeys/{kid}/rotate and a Rotate button on sub-API-key rows (preserves scopes and copies the new key); adds POST /admin/accounts/disable-error and a Disable errors button in Account Pool (skips busy accounts).",
-    "Carries forward 1.6.33: GitHub Contents API / tarball fallbacks and one-click online upgrade enabled by default in Docker.",
+    "1.6.35 round-10 security hardening & audit log: adds global HTTP security headers (X-Content-Type-Options, Referrer-Policy, X-Frame-Options, Permissions-Policy, Cache-Control: no-store on /admin/*); sandboxes /v1/media/* with CSP default-src 'none'; sandbox and forces .svg/.html/.htm/.xml to download as application/octet-stream; enforces 0600 file permissions on POSIX in store.py.",
+    "Brute-force protection & audit trail: adds per-IP sliding-window failed-auth throttling (MUSE2API_AUTH_FAIL_LIMIT, default 30/min, returns 429 + Retry-After); adds redacted GET /admin/audit endpoint (200-entry ring buffer) and a Security & Operations Audit Log panel in Settings.",
+    "Carries forward 1.6.34: CDP/proxy hardening, early model auth on all chat endpoints, sub-key rotation, and batch disable-error accounts.",
     "Extension stays at 1.0.4 and userscript at 1.1.3; update the service image only."
   ]
 }

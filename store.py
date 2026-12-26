@@ -171,6 +171,11 @@ def _write(path: str, obj):
             json.dump(obj, f, ensure_ascii=False, indent=1)
             f.flush()
             os.fsync(f.fileno())
+        if os.name != "nt":
+            try:
+                os.chmod(tmp, 0o600)
+            except OSError:
+                pass
         os.replace(tmp, path)
     finally:
         if os.path.exists(tmp):

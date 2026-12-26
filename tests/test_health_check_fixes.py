@@ -38,7 +38,7 @@ async def _asgi_request(method: str, path: str, headers: dict[str, str] | None =
     async def receive():
         nonlocal sent
         if sent:
-            return {"type": "http.request", "body": b"", "more_body": False}
+            return {"type": "http.disconnect"}
         sent = True
         return {"type": "http.request", "body": body, "more_body": False}
 
@@ -55,14 +55,15 @@ async def _asgi_request(method: str, path: str, headers: dict[str, str] | None =
         elif msg["type"] == "http.response.body":
             chunks.append(msg.get("body", b""))
 
+    raw_path, _, qs = path.partition("?")
     scope = {
         "type": "http",
         "asgi": {"version": "3.0"},
         "http_version": "1.1",
         "method": method,
-        "path": path,
-        "raw_path": path.encode("ascii"),
-        "query_string": b"",
+        "path": raw_path,
+        "raw_path": raw_path.encode("ascii"),
+        "query_string": qs.encode("ascii"),
         "headers": hdrs,
         "client": ("127.0.0.1", 12345),
         "server": ("127.0.0.1", 18610),
@@ -270,10 +271,10 @@ class HealthCheckRegressionTests(unittest.TestCase):
         self.assertTrue(data["truncated"])
         self.assertEqual(len(data["tasks"]), 1)
 
-    def test_version_json_is_1_6_34(self):
+    def test_version_json_is_1_6_35(self):
         ver = json.loads((ROOT / "version.json").read_text(encoding="utf-8"))["version"]
-        self.assertEqual(ver, "1.6.34")
-        self.assertEqual(app._runtime_app_version(), "1.6.34")
+        self.assertEqual(ver, "1.6.35")
+        self.assertEqual(app._runtime_app_version(), "1.6.35")
 
     def test_clear_all_video_cooldowns_endpoint(self):
         with tempfile.TemporaryDirectory() as td:
@@ -302,7 +303,7 @@ class HealthCheckRegressionTests(unittest.TestCase):
         ))
         self.assertEqual(status, 200)
         data = json.loads(body)
-        self.assertEqual(data["version"], "1.6.34")
+        self.assertEqual(data["version"], "1.6.35")
         self.assertIn("uptime_sec", data)
         self.assertIn("concurrency", data)
         self.assertIn("active_tasks", data)
@@ -684,6 +685,80 @@ class HealthCheckRegressionTests(unittest.TestCase):
     def test_round10_ui_features_present(self):
         admin_html = (ROOT / "admin.html").read_text(encoding="utf-8")
         for needle in ("rotateApiKey", "btnDisableErrorAccs", "disableErrorAccounts"):
+            self.assertIn(needle, admin_html)
+
+    def test_security_headers_and_media_svg_sandbox(self):
+        status, headers, _ = asyncio.run(_asgi_request(
+            "GET", "/admin/status",
+            headers={"Authorization": "Bearer hc-test-key"},
+        ))
+        self.assertEqual(status, 200)
+        self.assertEqual(headers.get("x-content-type-options"), "nosniff")
+        self.assertEqual(headers.get("x-frame-options"), "DENY")
+        self.assertEqual(headers.get("referrer-policy"), "no-referrer")
+        self.assertEqual(headers.get("cache-control"), "no-store")
+
+        with tempfile.TemporaryDirectory() as td:
+            Path(td, "evil.svg").write_text("<svg><script>alert(1)</script></svg>", encoding="utf-8")
+            fake_cfg = type("Cfg", (), {"media_dir": td})()
+            with patch.object(app, "CFG", fake_cfg):
+                st_m, hdr_m, _ = asyncio.run(_asgi_request("GET", "/v1/media/evil.svg"))
+            self.assertEqual(st_m, 200)
+            self.assertEqual(hdr_m.get("content-security-policy"), "default-src 'none'; sandbox")
+            self.assertIn("application/octet-stream", hdr_m.get("content-type", ""))
+
+    def test_auth_bruteforce_rate_limit_returns_429(self):
+        orig_limit = app.CFG.auth_fail_limit
+        app._AUTH_FAIL_BUCKETS.clear()
+        try:
+            with patch.object(app.CFG, "auth_fail_limit", 2):
+                st1, _, _ = asyncio.run(_asgi_request("GET", "/admin/status", headers={"Authorization": "Bearer bad-1"}))
+                st2, _, _ = asyncio.run(_asgi_request("GET", "/admin/status", headers={"Authorization": "Bearer bad-2"}))
+                st3, hdr3, _ = asyncio.run(_asgi_request("GET", "/admin/status", headers={"Authorization": "Bearer bad-3"}))
+                self.assertEqual(st1, 401)
+                self.assertEqual(st2, 401)
+                self.assertEqual(st3, 429)
+                self.assertTrue(hdr3.get("retry-after"))
+        finally:
+            app._AUTH_FAIL_BUCKETS.clear()
+            app.CFG.auth_fail_limit = orig_limit
+
+    def test_admin_audit_log_records_events_without_secrets(self):
+        with tempfile.TemporaryDirectory() as td:
+            cfg = type("Cfg", (), {
+                "accounts_file": os.path.join(td, "accounts.json"),
+                "tasks_file": os.path.join(td, "tasks.json"),
+                "api_keys_file": os.path.join(td, "api_keys.json"),
+            })()
+            st = Store(cfg)
+            app._AUDIT_LOG.clear()
+            with patch.object(app, "store", st):
+                st_c, _, body_c = asyncio.run(_asgi_request(
+                    "POST", "/admin/apikeys",
+                    headers={"Authorization": "Bearer hc-test-key", "Content-Type": "application/json"},
+                    body=json.dumps({"name": "AuditKey", "key": "audit-secret-xyz-123"}).encode(),
+                ))
+                self.assertEqual(st_c, 200)
+                kid = json.loads(body_c)["api_key"]["id"]
+                st_r, _, _ = asyncio.run(_asgi_request(
+                    "POST", f"/admin/apikeys/{kid}/rotate",
+                    headers={"Authorization": "Bearer hc-test-key"},
+                ))
+                self.assertEqual(st_r, 200)
+                st_a, _, body_a = asyncio.run(_asgi_request(
+                    "GET", "/admin/audit?limit=10",
+                    headers={"Authorization": "Bearer hc-test-key"},
+                ))
+            self.assertEqual(st_a, 200)
+            text = body_a.decode("utf-8")
+            self.assertNotIn("audit-secret-xyz-123", text)
+            events = [e["event"] for e in json.loads(text)["events"]]
+            self.assertIn("subkey_created", events)
+            self.assertIn("subkey_rotated", events)
+
+    def test_round11_ui_features_present(self):
+        admin_html = (ROOT / "admin.html").read_text(encoding="utf-8")
+        for needle in ("auditLogPanel", "loadAuditLog", "auditBody"):
             self.assertIn(needle, admin_html)
 
 

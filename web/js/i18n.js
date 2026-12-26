@@ -55,6 +55,10 @@ const I18N_EN = {
   "关闭": "Close",
   "轮换": "Rotate",
   "禁用异常": "Disable errors",
+  "安全与操作审计日志": "Security & Operations Audit Log",
+  "事件": "Event",
+  "对象": "Target",
+  "暂无审计记录": "No audit events yet",
 
 "播放视频": "Play video",
   "关闭预览": "Close preview",

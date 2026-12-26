@@ -1601,6 +1601,25 @@ t = requests.post(<span class="s">"BASE/v1/videos"</span>, json={<span class="s"
           <tbody id="apiKeyBody"><tr><td colspan="7" class="empty">加载中…</td></tr></tbody>
         </table></div>
       </div>
+
+      <div class="card" id="auditLogPanel" style="grid-column:1 / -1">
+        <div class="card-bar">
+          <div class="card-bar-left">
+            <h3 style="margin:0">
+              <svg class="h-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+              安全与操作审计日志 <span class="tag" id="auditCount">0</span>
+            </h3>
+          </div>
+          <div class="card-bar-right">
+            <button type="button" class="ghost mini" onclick="loadAuditLog()">刷新</button>
+          </div>
+        </div>
+        <div class="hint">记录密钥轮换、子密钥变更、账号增删、任务/缓存清理、在线升级与防爆破限流事件（仅内存脱敏保留最近 200 条，不含任何密钥或 Cookie）。</div>
+        <div class="tblwrap"><table>
+          <thead><tr><th>时间</th><th>事件</th><th>对象</th><th>详情</th></tr></thead>
+          <tbody id="auditBody"><tr><td colspan="4" class="empty">暂无审计记录</td></tr></tbody>
+        </table></div>
+      </div>
     </div>
   </section>
 </main>
@@ -1741,6 +1760,10 @@ const I18N_EN = {
   "关闭": "Close",
   "轮换": "Rotate",
   "禁用异常": "Disable errors",
+  "安全与操作审计日志": "Security & Operations Audit Log",
+  "事件": "Event",
+  "对象": "Target",
+  "暂无审计记录": "No audit events yet",
 
 "播放视频": "Play video",
   "关闭预览": "Close preview",
@@ -2639,7 +2662,7 @@ document.querySelectorAll('nav.tabs button').forEach(b => {
     $('tab-' + b.dataset.t).classList.add('active');
     if (b.dataset.t === 'tasks') loadTasks();
     if (b.dataset.t === 'media') loadMedia();
-    if (b.dataset.t === 'settings') loadApiKeys();
+    if (b.dataset.t === 'settings') { loadApiKeys(); if (typeof loadAuditLog === 'function') loadAuditLog(); }
     if (b.dataset.t === 'cookie') $('cmdText').textContent = buildCmd($('inBase').value);
   };
 });
@@ -4507,6 +4530,28 @@ function taskDuration(task) {
 }
 
 
+async function loadAuditLog(){
+  const body = $('auditBody');
+  if (!body) return;
+  try{
+    const d = await api('/admin/audit?limit=50');
+    const events = d.events || [];
+    if ($('auditCount')) $('auditCount').textContent = d.total ?? events.length;
+    if (!events.length){
+      body.innerHTML = '<tr><td colspan="4" class="empty">暂无审计记录</td></tr>';
+      return;
+    }
+    body.innerHTML = events.map(ev =>
+      `<tr><td class="mono">${fmtTime(ev.ts)}</td>` +
+      `<td class="mono">${esc(ev.event)}</td>` +
+      `<td class="mono">${esc(ev.target || '—')}</td>` +
+      `<td>${esc(ev.detail || '—')}</td></tr>`
+    ).join('');
+  }catch(e){
+    body.innerHTML = `<tr><td colspan="4" class="empty">加载失败：${esc(e.message)}</td></tr>`;
+  }
+}
+
 async function copyDiagnostics(){
   const btn = $('btnCopyDiag');
   if (btn) btn.disabled = true;
@@ -4578,7 +4623,7 @@ async function loadStatus(){
   }
 }
 
-function refreshAll(){ loadStatus(); loadPool(); loadApikey(); if (typeof loadApiKeys === 'function') loadApiKeys(); loadRepoStatus(false); }
+function refreshAll(){ loadStatus(); loadPool(); loadApikey(); if (typeof loadApiKeys === 'function') loadApiKeys(); if (typeof loadAuditLog === 'function') loadAuditLog(); loadRepoStatus(false); }
 
 refreshAll();
 setInterval(() => {

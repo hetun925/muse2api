@@ -149,6 +149,28 @@ function taskDuration(task) {
 }
 
 
+async function loadAuditLog(){
+  const body = $('auditBody');
+  if (!body) return;
+  try{
+    const d = await api('/admin/audit?limit=50');
+    const events = d.events || [];
+    if ($('auditCount')) $('auditCount').textContent = d.total ?? events.length;
+    if (!events.length){
+      body.innerHTML = '<tr><td colspan="4" class="empty">暂无审计记录</td></tr>';
+      return;
+    }
+    body.innerHTML = events.map(ev =>
+      `<tr><td class="mono">${fmtTime(ev.ts)}</td>` +
+      `<td class="mono">${esc(ev.event)}</td>` +
+      `<td class="mono">${esc(ev.target || '—')}</td>` +
+      `<td>${esc(ev.detail || '—')}</td></tr>`
+    ).join('');
+  }catch(e){
+    body.innerHTML = `<tr><td colspan="4" class="empty">加载失败：${esc(e.message)}</td></tr>`;
+  }
+}
+
 async function copyDiagnostics(){
   const btn = $('btnCopyDiag');
   if (btn) btn.disabled = true;
@@ -220,7 +242,7 @@ async function loadStatus(){
   }
 }
 
-function refreshAll(){ loadStatus(); loadPool(); loadApikey(); if (typeof loadApiKeys === 'function') loadApiKeys(); loadRepoStatus(false); }
+function refreshAll(){ loadStatus(); loadPool(); loadApikey(); if (typeof loadApiKeys === 'function') loadApiKeys(); if (typeof loadAuditLog === 'function') loadAuditLog(); loadRepoStatus(false); }
 
 refreshAll();
 setInterval(() => {

@@ -157,6 +157,8 @@ class Config:
         default_factory=lambda: _env_int("MUSE2API_MEDIA_RETENTION_DAYS", 0, min_val=0))
     max_tasks: int = field(
         default_factory=lambda: _env_int("MUSE2API_MAX_TASKS", 2000, min_val=0))
+    auth_fail_limit: int = field(
+        default_factory=lambda: _env_int("MUSE2API_AUTH_FAIL_LIMIT", 30, min_val=0))
 
     @property
     def data_dir(self) -> str:

@@ -27,6 +27,7 @@ from typing import Any
 
 import asyncio
 import copy
+from collections import deque
 from contextlib import contextmanager
 import base64
 import collections
@@ -135,9 +136,9 @@ CFG.ensure_dirs()
 def _runtime_app_version() -> str:
     try:
         with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "version.json"), encoding="utf-8") as handle:
-            return str(json.load(handle).get("version") or "1.6.34")
+            return str(json.load(handle).get("version") or "1.6.35")
     except Exception:
-        return "1.6.34"
+        return "1.6.35"
 
 
 _SERVER_STARTED_AT = time.time()
@@ -161,6 +162,45 @@ app.add_middleware(CORSMiddleware,
                    allow_headers=["*"],
                    expose_headers=["*"],
                    max_age=600)
+
+
+class _SecurityHeadersMiddleware:
+    """Pure ASGI middleware adding baseline security headers without BaseHTTPMiddleware overhead."""
+    def __init__(self, asgi_app):
+        self.app = asgi_app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        path = scope.get("path") or ""
+
+        async def send_with_headers(message):
+            if message["type"] == "http.response.start":
+                headers = list(message.get("headers") or [])
+                existing = {k.lower() for k, _ in headers}
+
+                def setdefault(k: bytes, v: bytes):
+                    if k.lower() not in existing:
+                        headers.append((k, v))
+                        existing.add(k.lower())
+
+                setdefault(b"x-content-type-options", b"nosniff")
+                setdefault(b"referrer-policy", b"no-referrer")
+                setdefault(b"x-frame-options", b"DENY")
+                setdefault(b"permissions-policy", b"camera=(), microphone=(), geolocation=()")
+                if path.startswith("/admin/"):
+                    setdefault(b"cache-control", b"no-store")
+                elif path.startswith("/v1/media/") and not path.endswith("/thumbnail"):
+                    headers = [(k, v) for k, v in headers if k.lower() != b"content-security-policy"]
+                    headers.append((b"content-security-policy", b"default-src 'none'; sandbox"))
+                message = {**message, "headers": headers}
+            await send(message)
+
+        await self.app(scope, receive, send_with_headers)
+
+
+app.add_middleware(_SecurityHeadersMiddleware)
 
 store = Store(CFG)
 engine = MuseEngine(CFG)
@@ -582,9 +622,76 @@ def _master_principal() -> dict:
             "allowed_accounts": [], "allowed_models": []}
 
 
-def auth(authorization: str | None = Header(default=None),
+_AUTH_FAIL_LOCK = threading.Lock()
+_AUTH_FAIL_BUCKETS: dict[str, list[float]] = {}
+_AUDIT_LOCK = threading.Lock()
+_AUDIT_LOG: deque[dict[str, Any]] = deque(maxlen=200)
+
+
+def _record_audit(event: str, detail: str = "", target: str = "", actor: str = "admin") -> None:
+    entry = {
+        "ts": int(time.time()),
+        "event": str(event)[:60],
+        "target": str(target)[:80],
+        "detail": str(detail)[:200],
+        "actor": str(actor)[:40],
+    }
+    with _AUDIT_LOCK:
+        _AUDIT_LOG.append(entry)
+
+
+def _client_ip(request: Request | None) -> str:
+    if request is None:
+        return ""
+    if request.client and request.client.host:
+        return str(request.client.host)
+    return ""
+
+
+def _check_auth_fail_limit(client_ip: str) -> None:
+    limit = int(getattr(CFG, "auth_fail_limit", 30) or 0)
+    if limit <= 0 or not client_ip:
+        return
+    now_m = time.monotonic()
+    cutoff = now_m - 60.0
+    with _AUTH_FAIL_LOCK:
+        hits = [t for t in _AUTH_FAIL_BUCKETS.get(client_ip, ()) if t > cutoff]
+        if hits:
+            _AUTH_FAIL_BUCKETS[client_ip] = hits
+        else:
+            _AUTH_FAIL_BUCKETS.pop(client_ip, None)
+        if len(hits) >= limit:
+            retry_after = max(1, int(60.0 - (now_m - hits[0])))
+            _record_audit("auth_rate_limited", f"超过 {limit} 次/分钟失败上限", target=client_ip, actor="anonymous")
+            raise HTTPException(
+                429,
+                "认证失败次数过多，请稍后重试",
+                headers={"Retry-After": str(retry_after)},
+            )
+
+
+def _record_auth_fail(client_ip: str) -> None:
+    limit = int(getattr(CFG, "auth_fail_limit", 30) or 0)
+    if limit <= 0 or not client_ip:
+        return
+    now_m = time.monotonic()
+    cutoff = now_m - 60.0
+    with _AUTH_FAIL_LOCK:
+        hits = [t for t in _AUTH_FAIL_BUCKETS.get(client_ip, ()) if t > cutoff]
+        hits.append(now_m)
+        _AUTH_FAIL_BUCKETS[client_ip] = hits
+        if len(_AUTH_FAIL_BUCKETS) > 1024:
+            stale = [ip for ip, ts_list in _AUTH_FAIL_BUCKETS.items() if not ts_list or ts_list[-1] <= cutoff]
+            for ip in stale:
+                _AUTH_FAIL_BUCKETS.pop(ip, None)
+
+
+def auth(request: Request = None,
+         authorization: str | None = Header(default=None),
          x_api_key: str | None = Header(default=None, alias="x-api-key")):
     """管理员主密钥鉴权（用于 /admin/* 管理接口）。"""
+    ip = _client_ip(request)
+    _check_auth_fail_limit(ip)
     if not CFG.api_key:
         return True
     token = _extract_token(authorization, x_api_key)
@@ -592,6 +699,7 @@ def auth(authorization: str | None = Header(default=None),
         return True
     if token and store.find_api_key_by_secret(token) is not None:
         raise HTTPException(403, "仅管理员主密钥可访问管理接口")
+    _record_auth_fail(ip)
     raise HTTPException(401, "API key 无效或缺失 (需提供 x-api-key 或 Authorization: Bearer)")
 
 
@@ -619,9 +727,11 @@ def _check_apikey_rpm(kid: str, rpm_limit: int) -> None:
 
 
 def _authenticate_v1(authorization: str | None, x_api_key: str | None, *,
-                     consume_quota: bool = True) -> dict:
+                     consume_quota: bool = True,
+                     client_ip: str = "") -> dict:
     """业务接口鉴权（用于 /v1/*）：支持主密钥与自定义子密钥。
     consume_quota=False 用于只读查询/轮询接口，不消耗 RPM/每日配额或调用计数。"""
+    _check_auth_fail_limit(client_ip)
     token = _extract_token(authorization, x_api_key)
     if not CFG.api_key and not token:
         return _master_principal()
@@ -650,19 +760,22 @@ def _authenticate_v1(authorization: str | None, x_api_key: str | None, *,
             }
     if not CFG.api_key:
         return _master_principal()
+    _record_auth_fail(client_ip)
     raise HTTPException(401, "API key 无效或缺失 (需提供 x-api-key 或 Authorization: Bearer)")
 
 
-def api_auth(authorization: str | None = Header(default=None),
+def api_auth(request: Request = None,
+             authorization: str | None = Header(default=None),
              x_api_key: str | None = Header(default=None, alias="x-api-key")) -> dict:
     """业务接口鉴权（用于计费/生成类 POST /v1/*）：校验并计入 RPM/每日配额。"""
-    return _authenticate_v1(authorization, x_api_key, consume_quota=True)
+    return _authenticate_v1(authorization, x_api_key, consume_quota=True, client_ip=_client_ip(request))
 
 
-def api_auth_readonly(authorization: str | None = Header(default=None),
+def api_auth_readonly(request: Request = None,
+                      authorization: str | None = Header(default=None),
                       x_api_key: str | None = Header(default=None, alias="x-api-key")) -> dict:
     """业务只读接口鉴权（模型列表、任务轮询、成片读取）：校验权限但不消耗配额。"""
-    return _authenticate_v1(authorization, x_api_key, consume_quota=False)
+    return _authenticate_v1(authorization, x_api_key, consume_quota=False, client_ip=_client_ip(request))
 
 
 def _principal_allowed_accounts(principal) -> set[str] | None:
@@ -3217,6 +3330,8 @@ def get_media(name: str):
     p = _safe_media_path(name)
     if not os.path.isfile(p) or os.path.islink(p):
         raise HTTPException(404, "文件不存在")
+    if os.path.splitext(name)[1].lower() in (".svg", ".html", ".htm", ".xml"):
+        return FileResponse(p, media_type="application/octet-stream", filename=name)
     return FileResponse(p)
 
 
@@ -3290,6 +3405,14 @@ def admin_status(_=Depends(auth)):
                    "host": CFG.host, "port": CFG.port,
                    "public_base": base},
     }
+
+
+@app.get("/admin/audit")
+def admin_audit(limit: int = 50, _=Depends(auth)):
+    safe_limit = max(1, min(int(limit or 50), 200))
+    with _AUDIT_LOCK:
+        items = list(reversed(_AUDIT_LOG))
+    return {"events": items[:safe_limit], "total": len(items)}
 
 
 @app.get("/admin/diagnostics")
@@ -3398,6 +3521,7 @@ def disable_error_accounts(_=Depends(auth)):
         if a.get("enabled", True) and a.get("ok") is False and a["id"] not in busy:
             store.update_account(a["id"], enabled=False)
             disabled += 1
+    _record_audit("account_disable_error", f"已禁用 {disabled} 个异常账号")
     return {"ok": True, "disabled": disabled}
 
 
@@ -3431,6 +3555,7 @@ def add_account(req: AccountRequest, _=Depends(auth)):
     # 只要有一个账号把核心 cookie 凑齐就算通过（批量时按整体判断）
     missing = [n for n in ESSENTIAL_COOKIES
                if not any(n in c for c in seen)]
+    _record_audit("account_added", f"新增 {len(added)} 个账号", target=",".join(x["id"] for x in added[:3]))
     return {"added": added, "count": len(added),
             "essential_missing": missing,
             "warning": (f"缺少核心 cookie：{', '.join(missing)}，该账号可能无法生成"
@@ -3545,6 +3670,7 @@ def del_account(aid: str, _=Depends(auth)):
         _PROXY_TEST_RECEIPTS.pop(aid, None)
         if hasattr(engine, "_last_http_renew"):
             engine._last_http_renew.pop(aid, None)
+    _record_audit("account_deleted", "删除账号", target=aid)
     return {"deleted": True, "id": aid}
 
 
@@ -3637,6 +3763,7 @@ def update_cookies(aid: str, payload: dict = Body(...), _=Depends(auth)):
                                expiry_anchor=int(time.time()))
     if acc is None:
         raise HTTPException(404, "账号不存在")
+    _record_audit("account_cookies_updated", f"更新 {len(cookies)} 条 cookie", target=aid)
     return {"ok": True, "id": aid, "cookie_count": len(cookies),
             "expires_at": acc.get("expires_at")}
 
@@ -3793,6 +3920,7 @@ def rotate_apikey(_=Depends(auth)):
         old = CFG.api_key
         _save_api_key(new_key)
         CFG.api_key = new_key
+    _record_audit("master_key_rotated", "管理员主 API Key 已轮换")
     return {"ok": True, "api_key": new_key, "previous": old,
             "message": "已生成新 Key 并立即生效；旧 Key 已失效，请更新下游项目"}
 
@@ -3809,6 +3937,7 @@ def set_master_apikey(payload: dict = Body(...), _=Depends(auth)):
     with _KEY_LOCK:
         _save_api_key(new_key)
         CFG.api_key = new_key
+    _record_audit("master_key_updated", "管理员主 API Key 已自定义更新")
     return {"ok": True, "api_key": new_key, "message": "主 API Key 已更新并立即生效"}
 
 
@@ -3848,6 +3977,7 @@ def create_apikey(payload: dict = Body(...), _=Depends(auth)):
         daily_limit=_parse_nonneg_int(payload.get("daily_limit"), "daily_limit"),
         expires_at=_parse_expires_at(payload.get("expires_at")),
     )
+    _record_audit("subkey_created", f"创建子密钥：{name}", target=item["id"])
     return {"ok": True, "api_key": _public_apikey(item)}
 
 
@@ -3892,6 +4022,7 @@ def patch_apikey(kid: str, payload: dict = Body(...), _=Depends(auth)):
     updated = store.update_api_key(kid, **updates)
     if not updated:
         raise HTTPException(404, "API Key 不存在")
+    _record_audit("subkey_updated", f"更新子密钥字段：{','.join(sorted(updates.keys()))}", target=kid)
     return {"ok": True, "api_key": _public_apikey(updated)}
 
 
@@ -3901,6 +4032,7 @@ def remove_apikey(kid: str, _=Depends(auth)):
         raise HTTPException(404, "API Key 不存在")
     with _API_KEY_RPM_LOCK:
         _API_KEY_RPM_BUCKETS.pop(kid, None)
+    _record_audit("subkey_deleted", "删除子密钥", target=kid)
     return {"ok": True, "deleted": kid}
 
 
@@ -3911,6 +4043,7 @@ def reset_apikey_usage(kid: str, _=Depends(auth)):
         raise HTTPException(404, "API Key 不存在")
     with _API_KEY_RPM_LOCK:
         _API_KEY_RPM_BUCKETS.pop(kid, None)
+    _record_audit("subkey_reset_usage", "重置今日配额与 RPM 计数", target=kid)
     return {"ok": True, "api_key": _public_apikey(item)}
 
 
@@ -3933,6 +4066,7 @@ def rotate_sub_apikey(kid: str, _=Depends(auth)):
     updated = store.update_api_key(kid, key=new_key)
     if not updated:
         raise HTTPException(404, "API Key 不存在")
+    _record_audit("subkey_rotated", "轮换子密钥", target=kid)
     return {"ok": True, "api_key": _public_apikey(updated)}
 
 
@@ -4034,18 +4168,23 @@ def del_task(tid: str, _=Depends(auth)):
 def clear_tasks(payload: Any = Body(default=None), _=Depends(auth)):
     only_failed = bool(payload.get("only_failed")) if isinstance(payload, dict) else False
     if only_failed:
-        return {"removed": store.clear_tasks(only_failed=True)}
+        removed = store.clear_tasks(only_failed=True)
+        _record_audit("tasks_cleared", f"清理失败任务 {removed} 条")
+        return {"removed": removed}
     keep_raw = payload.get("keep", 0) if isinstance(payload, dict) else 0
     try:
         keep = max(0, int(keep_raw or 0))
     except (TypeError, ValueError):
         raise HTTPException(400, "keep 必须是非负整数") from None
-    return {"removed": store.clear_tasks(keep)}
+    removed = store.clear_tasks(keep)
+    _record_audit("tasks_cleared", f"清理任务 {removed} 条（保留 {keep}）")
+    return {"removed": removed}
 
 
 @app.post("/admin/storage/cleanup")
 async def trigger_storage_cleanup(_=Depends(auth)):
     res = await asyncio.to_thread(_cleanup_storage_sync)
+    _record_audit("storage_cleanup", f"temp={res.get('removed_temp',0)},media={res.get('removed_media',0)},thumbs={res.get('removed_thumbs',0)}")
     return {"ok": True, **res}
 
 
@@ -4860,6 +4999,7 @@ async def admin_check_update(force: bool = False, _=Depends(auth)):
 async def admin_upgrade_now(payload: dict = Body(default={}), _=Depends(auth)):
     """一键从 GitHub 官方仓库拉取最新更新并自动平滑重启服务。"""
     res = await asyncio.to_thread(_upgrade_from_github_sync)
+    _record_audit("online_upgrade", str(res.get("message") or ""), target=str(res.get("installed_sha") or "")[:7])
     restart = payload.get("restart", True) if isinstance(payload, dict) else True
     if restart:
         def _delayed_restart():

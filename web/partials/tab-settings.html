@@ -101,5 +101,24 @@
           <tbody id="apiKeyBody"><tr><td colspan="7" class="empty">加载中…</td></tr></tbody>
         </table></div>
       </div>
+
+      <div class="card" id="auditLogPanel" style="grid-column:1 / -1">
+        <div class="card-bar">
+          <div class="card-bar-left">
+            <h3 style="margin:0">
+              <svg class="h-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+              安全与操作审计日志 <span class="tag" id="auditCount">0</span>
+            </h3>
+          </div>
+          <div class="card-bar-right">
+            <button type="button" class="ghost mini" onclick="loadAuditLog()">刷新</button>
+          </div>
+        </div>
+        <div class="hint">记录密钥轮换、子密钥变更、账号增删、任务/缓存清理、在线升级与防爆破限流事件（仅内存脱敏保留最近 200 条，不含任何密钥或 Cookie）。</div>
+        <div class="tblwrap"><table>
+          <thead><tr><th>时间</th><th>事件</th><th>对象</th><th>详情</th></tr></thead>
+          <tbody id="auditBody"><tr><td colspan="4" class="empty">暂无审计记录</td></tr></tbody>
+        </table></div>
+      </div>
     </div>
   </section>
