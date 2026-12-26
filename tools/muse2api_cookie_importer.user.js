@@ -22,7 +22,6 @@
   'use strict';
 
   const STORE_KEY = 'muse2api_importer_cfg';
-  const LEGACY_STORE_KEY = '***';
   const ESSENTIAL = ['hatch_sess'];
 
   function loadCfg() {
@@ -31,14 +30,9 @@
       if (typeof GM_getValue === 'function') {
         const current = GM_getValue(STORE_KEY, null);
         if (current && typeof current === 'object') return current;
-        const legacy = GM_getValue(LEGACY_STORE_KEY, null);
-        if (legacy && typeof legacy === 'object') {
-          GM_setValue(STORE_KEY, legacy);
-          return legacy;
-        }
         return fallback;
       }
-      const raw = localStorage.getItem(STORE_KEY) || localStorage.getItem(LEGACY_STORE_KEY);
+      const raw = localStorage.getItem(STORE_KEY);
       return (raw && JSON.parse(raw)) || fallback;
     } catch (_) { return fallback; }
   }
@@ -77,32 +71,21 @@
     const out = {}, exp = {};
     if (typeof GM_cookie !== 'undefined' && typeof GM_cookie.list === 'function') {
       try {
-        const queries = [
-          { url: 'https://muse.ai/' },
-          { domain: '.muse.ai' },
-          { domain: 'muse.ai' },
-        ];
-        if (typeof window !== 'undefined' && window.location && window.location.href) {
-          queries.unshift({ url: window.location.href });
-        }
-        const all = [];
-        for (const q of queries) {
-          try {
-            const list = await new Promise((resolve) => {
-              GM_cookie.list(q, (cookies, error) => {
-                resolve(error ? [] : (cookies || []));
-              });
-            });
-            if (Array.isArray(list)) all.push(...list);
-          } catch (_) {}
-        }
+        const all = await new Promise((resolve) => {
+          GM_cookie.list({ url: 'https://muse.ai/api/session' }, (cookies, error) => {
+            resolve(error ? [] : (cookies || []));
+          });
+        });
 
-        for (const c of all) {
-          if (!c || !c.name) continue;
-          const dom = (c.domain || '').replace(/^\./, '');
-          if (!dom.endsWith('muse.ai')) continue;
-          out[c.name] = c.value;
-          if (c.expirationDate) exp[c.name] = Math.floor(c.expirationDate);
+        if (Array.isArray(all)) {
+          for (const c of all) {
+            if (!c || !c.name) continue;
+            const dom = (c.domain || '').replace(/^\./, '').toLowerCase();
+            if (dom !== 'muse.ai' && !dom.endsWith('.muse.ai')) continue;
+            if (Object.prototype.hasOwnProperty.call(out, c.name)) continue;
+            out[c.name] = c.value;
+            if (c.expirationDate) exp[c.name] = Math.floor(c.expirationDate);
+          }
         }
       } catch (_) {}
     }
@@ -140,6 +123,7 @@
       btnEl.innerHTML = '<span style="opacity:0.8">⏳ 提取中…</span>';
     }
 
+    let cookieStr = '';
     try {
       const { cookies, expires } = await getCookies();
       const names = Object.keys(cookies);
@@ -155,13 +139,21 @@
         return;
       }
 
-      const cookieStr = Object.entries(cookies).map(([k, v]) => `${k}=${v}`).join('; ');
-      if (typeof GM_setClipboard === 'function') {
-        GM_setClipboard(cookieStr);
-      }
+      cookieStr = Object.entries(cookies).map(([k, v]) => `${k}=${v}`).join('; ');
+      const copyCookie = () => {
+        if (typeof GM_setClipboard === 'function') {
+          GM_setClipboard(cookieStr);
+          return true;
+        }
+        return false;
+      };
 
       if (!base) {
-        showToast('✓ 完整 Cookie 已复制到剪贴板！请在上方配置服务地址以启用一键入库。', 'ok');
+        if (copyCookie()) {
+          showToast('✓ 完整 Cookie 已复制到剪贴板！请在上方配置服务地址以启用一键入库。', 'ok');
+        } else {
+          showToast('当前油猴环境不支持自动剪贴板，请先配置服务地址后推送。', 'err');
+        }
         return;
       }
 
@@ -195,13 +187,16 @@
       const txt = await r.text();
       let data = {};
       try { data = JSON.parse(txt); } catch (_) {}
+      if (!data || typeof data !== 'object') data = {};
 
       if (r.status === 401) {
         showToast('推送失败：API Key 错误 (401)', 'err');
         return;
       }
       if (!r.ok) {
-        showToast(`推送失败 (HTTP ${r.status})：${txt.slice(0, 80)}。已复制 Cookie 到剪贴板！`, 'err');
+        const copied = copyCookie();
+        const detail = typeof data.detail === 'string' ? data.detail : txt.slice(0, 80);
+        showToast(`推送失败 (HTTP ${r.status})：${detail}` + (copied ? '。已复制 Cookie 到剪贴板！' : ''), 'err');
         return;
       }
 
@@ -210,7 +205,8 @@
       showToast(`✓ 账号成功导入 muse2api！\nID: ${a.id || '?'}\n有效期至: ${expDate}`, 'ok');
       updateStatusBadge();
     } catch (e) {
-      showToast(`请求异常：${e.message || e}。已自动复制 Cookie 到剪贴板！`, 'err');
+      const copied = cookieStr && typeof GM_setClipboard === 'function' ? (GM_setClipboard(cookieStr), true) : false;
+      showToast(`请求异常：${e.message || e}` + (copied ? '。已自动复制 Cookie 到剪贴板！' : ''), 'err');
     } finally {
       if (btnEl) {
         btnEl.disabled = false;
@@ -349,7 +345,15 @@
     keyIn.addEventListener('change', saveInputs);
     labelIn.addEventListener('change', saveInputs);
 
-    document.getElementById('muse-close-btn').onclick = () => panel.remove();
+    const onEsc = (e) => {
+      if (e.key === 'Escape') closePanel();
+    };
+    const closePanel = () => {
+      document.removeEventListener('keydown', onEsc);
+      panel.remove();
+    };
+    document.addEventListener('keydown', onEsc);
+    document.getElementById('muse-close-btn').onclick = closePanel;
     document.getElementById('muse-action-save').onclick = () => {
       saveInputs();
       showToast('✓ 配置已保存！', 'ok');
@@ -359,8 +363,12 @@
       const { cookies } = await getCookies();
       const str = Object.entries(cookies).map(([k, v]) => `${k}=${v}`).join('; ');
       if (str) {
-        if (typeof GM_setClipboard === 'function') GM_setClipboard(str);
-        showToast('✓ 完整 Cookie 已复制到剪贴板！', 'ok');
+        if (typeof GM_setClipboard === 'function') {
+          GM_setClipboard(str);
+          showToast('✓ 完整 Cookie 已复制到剪贴板！', 'ok');
+        } else {
+          showToast('当前环境不支持 GM_setClipboard，无法自动复制。', 'err');
+        }
       } else {
         showToast('未检测到任何 Cookie！', 'err');
       }
@@ -382,12 +390,15 @@
                   color:#fff; display:flex; align-items:center; justify-content:center;
                   cursor:pointer; box-shadow:0 8px 24px rgba(37, 99, 235, 0.45); font-size:18px;
                   user-select:none; transition:transform 0.2s, box-shadow 0.2s;"
-           title="点击展开 muse2api 导入面板"
-           onmouseover="this.style.transform='scale(1.08)'"
-           onmouseout="this.style.transform='scale(1)'">
+           title="点击展开 muse2api 导入面板">
         ⚡
       </div>
     `;
+    const inner = ball.querySelector('div');
+    if (inner) {
+      inner.addEventListener('mouseenter', () => { inner.style.transform = 'scale(1.08)'; });
+      inner.addEventListener('mouseleave', () => { inner.style.transform = 'scale(1)'; });
+    }
     ball.addEventListener('click', togglePanel);
     document.body.appendChild(ball);
   }

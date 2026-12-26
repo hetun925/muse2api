@@ -121,7 +121,7 @@ class Config:
     # 所以默认只做「参数兼容」（客户端传 tools 不会 422），不注入、不解析。
     # 若目标模型行为有变，可设 MUSE2API_TOOL_PROTOCOL=1 打开这层适配再试。
     tool_protocol: bool = field(
-        default_factory=lambda: _env("MUSE2API_TOOL_PROTOCOL", "0").strip() != "0")
+        default_factory=lambda: _env("MUSE2API_TOOL_PROTOCOL", "0").strip() == "1")
 
     # 用量估算（默认关闭）。muse.ai 网页不返回 token 数，所以 usage 默认全是 0。
     # 设 MUSE2API_ESTIMATE_USAGE=1 后，对话类接口（/v1/chat/completions、/v1/responses、/v1/messages）
@@ -134,7 +134,7 @@ class Config:
     # 开启后，被管理员在后台手动禁用的账号仍会由后台守护进程执行自动保活与 VM 唤醒，
     # 保持会话活性不失效，但依然不会参与正常业务生图、生视频与对话轮转调度。
     keepalive_disabled_accounts: bool = field(
-        default_factory=lambda: _env("MUSE2API_KEEPALIVE_DISABLED_ACCOUNTS", "0").strip() != "0")
+        default_factory=lambda: _env("MUSE2API_KEEPALIVE_DISABLED_ACCOUNTS", "0").strip() == "1")
 
     # 存储清理：临时下载目录默认保留 2 小时；历史媒体默认 0（永久保留，可按天数开启自动清理）
     download_temp_ttl: int = field(

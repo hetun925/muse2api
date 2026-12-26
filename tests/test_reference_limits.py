@@ -164,7 +164,8 @@ oversized_request = FakeMultipartRequest(FakeForm(
 asyncio.run(expect_endpoint_400(oversized_request, f"{app.MAX_REFERENCE_IMAGE_BYTES // (1024 * 1024)} MiB"))
 assert oversized.read_limit == app.MAX_REFERENCE_IMAGE_BYTES + 1
 assert oversized_request.form_options == {
-    "max_files": app.MAX_REFERENCE_IMAGES, "max_fields": 20}
+    "max_files": app.MAX_REFERENCE_IMAGES, "max_fields": 20,
+    "max_part_size": app.MAX_REFERENCE_IMAGE_BYTES + 1024}
 
 chunk = b"x" * (app.MAX_REFERENCE_TOTAL_BYTES // 3 + 1)
 total_request = FakeMultipartRequest(FakeForm(

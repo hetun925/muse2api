@@ -230,7 +230,7 @@ def test_issue84_two_stage_renavigate_and_issue85_multistage_stream():
         + [(1, "我先查一下记录…\n排查完毕：一切正常。", False)] * 12
     )
     poll_iter = iter(polls)
-    with patch.object(eng2, "_poll_chat", side_effect=lambda: next(poll_iter, (1, "我先查一下记录…\n排查完毕：一切正常。", False))),          patch.object(eng2, "_send"),          patch("time.sleep", return_value=None):
+    with patch.object(eng2, "_poll_chat", side_effect=lambda: next(poll_iter, (1, "我先查一下记录…\n排查完毕：一切正常。", False))),          patch.object(eng2, "_send", return_value="clicked"),          patch("time.sleep", return_value=None):
         joined = "".join(eng2._chat_stream_turn("帮我排查", 30, None))
     assert "排查完毕：一切正常。" in joined, joined
 

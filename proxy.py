@@ -4,10 +4,11 @@ from __future__ import annotations
 import base64
 from contextlib import contextmanager
 import ipaddress
-import select
+import selectors
 import socket
 import socketserver
 import threading
+import time
 from urllib.parse import quote, unquote, urlsplit
 
 
@@ -59,7 +60,7 @@ def request_proxies(proxy: dict | None) -> dict:
     parsed = urlsplit(proxy["server"])
     auth = ""
     if proxy.get("username") or proxy.get("password"):
-        auth = quote(proxy.get("username", ""), safe="") + ":" + quote(proxy.get("password", ""), safe="") + "@"
+        auth = quote(str(proxy.get("username") or ""), safe="") + ":" + quote(str(proxy.get("password") or ""), safe="") + "@"
     url = f"http://{auth}{parsed.netloc}"
     return {"proxies": {"http": url, "https": url}}
 
@@ -141,13 +142,25 @@ class _RelayHandler(socketserver.BaseRequestHandler):
                 upstream.sendall(b"\r\n".join([lines[0], *headers]) + b"\r\n\r\n")
             client.settimeout(30)
             upstream.settimeout(30)
-            while not relay.closed:
-                readable, _, _ = select.select([client, upstream], [], [], 1)
-                for source in readable:
-                    data = source.recv(65536)
-                    if not data:
-                        return
-                    (upstream if source is client else client).sendall(data)
+            idle_timeout = 300.0
+            last_activity = time.monotonic()
+            with selectors.DefaultSelector() as sel:
+                sel.register(client, selectors.EVENT_READ, upstream)
+                sel.register(upstream, selectors.EVENT_READ, client)
+                while not relay.closed:
+                    events = sel.select(timeout=1.0)
+                    if not events:
+                        if time.monotonic() - last_activity >= idle_timeout:
+                            return
+                        continue
+                    for key, _ in events:
+                        source = key.fileobj
+                        dest = key.data
+                        data = source.recv(65536)
+                        if not data:
+                            return
+                        dest.sendall(data)
+                        last_activity = time.monotonic()
         except (OSError, ValueError, UnicodeError):
             # A failed proxy must never trigger a direct connection.
             try:

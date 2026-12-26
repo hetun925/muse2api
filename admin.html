@@ -634,7 +634,7 @@
   <div class="hwrap">
     <div class="logo">
       <span class="dot"></span>muse2api <small>Muse 网页额度 · 反代 API</small>
-      <a href="https://github.com/hetun925/muse2api" target="_blank" id="repoHomeLink" class="pill" style="margin-left:10px;text-decoration:none;color:var(--text);border-color:var(--line2);cursor:pointer" title="打开 GitHub 开源仓库 (https://github.com/hetun925/muse2api)">
+      <a href="https://github.com/hetun925/muse2api" target="_blank" rel="noopener noreferrer" id="repoHomeLink" class="pill" style="margin-left:10px;text-decoration:none;color:var(--text);border-color:var(--line2);cursor:pointer" title="打开 GitHub 开源仓库 (https://github.com/hetun925/muse2api)">
         <svg viewBox="0 0 16 16" width="14" height="14" fill="currentColor" style="vertical-align:-2px"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"></path></svg>
         <b>GitHub 仓库</b>
       </a>
@@ -723,7 +723,7 @@
     <h3>
       <svg viewBox="0 0 16 16" width="15" height="15" fill="currentColor"><path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27.68 0 1.36.09 2 .27 1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.013 8.013 0 0016 8c0-4.42-3.58-8-8-8z"></path></svg>
       仓库版本检测与更新
-      <a href="https://github.com/hetun925/muse2api" target="_blank" id="repoPanelLink" class="tag" style="color:var(--accent)">hetun925/muse2api ↗</a>
+      <a href="https://github.com/hetun925/muse2api" target="_blank" rel="noopener noreferrer" id="repoPanelLink" class="tag" style="color:var(--accent)">hetun925/muse2api ↗</a>
       <span id="repoBadge" class="badge info" style="margin-left:auto">检测中…</span>
     </h3>
     <div class="hint" id="repoStatusDesc" data-i18n="repo-status-desc">正在实时对比本地版本与 GitHub 官方仓库最新版本…（在线升级自动保留 <code>.env</code> 密钥与 <code>data/</code> 账号池及媒体数据）</div>
@@ -731,7 +731,7 @@
     <div style="margin-top:12px;display:flex;gap:8px;flex-wrap:wrap;align-items:center">
       <button onclick="upgradeNow()" id="btnRepoPull">⚡ 一键从 GitHub 在线更新并重启</button>
       <button class="ghost" onclick="loadRepoStatus(true)">🔍 立即重新检测更新</button>
-      <a id="repoCommitsLink" href="https://github.com/hetun925/muse2api/commits/main" target="_blank" class="btnlike ghostlike" style="padding:7px 13px;font-size:12.5px">查看 GitHub 完整提交记录 ↗</a>
+      <a id="repoCommitsLink" href="https://github.com/hetun925/muse2api/commits/main" target="_blank" rel="noopener noreferrer" class="btnlike ghostlike" style="padding:7px 13px;font-size:12.5px">查看 GitHub 完整提交记录 ↗</a>
     </div>
   </div>
 
@@ -838,7 +838,7 @@
             <svg class="h-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
             账号列表 <span class="tag" id="poolCount">0</span>
           </h3>
-          <span class="badge ok" id="keepaliveBadge" style="font-size:11px">● 自动保活轮转中 (30m)</span>
+          <span class="badge ok" id="keepaliveBadge" style="font-size:11px">● 自动保活轮转中 (15m)</span>
         </div>
         <div class="card-bar-right">
           <button class="secondary" id="btnKeepaliveAll" onclick="keepaliveAll()" style="font-size:12px;padding:6px 14px">⚡ 一键保活所有账号</button>
@@ -1514,7 +1514,7 @@ t = requests.post(<span class="s">"BASE/v1/videos"</span>, json={<span class="s"
 </main>
 
 <footer style="max-width:1280px;margin:18px auto 32px;padding:12px 24px;text-align:center;color:var(--muted);font-size:12px;border-top:1px solid var(--line)">
-  <span>开源仓库：<a href="https://github.com/hetun925/muse2api" id="repoFooterLink" target="_blank" style="color:var(--acc);text-decoration:none">GitHub · muse2api</a></span>
+  <span>开源仓库：<a href="https://github.com/hetun925/muse2api" id="repoFooterLink" target="_blank" rel="noopener noreferrer" style="color:var(--acc);text-decoration:none">GitHub · muse2api</a></span>
 </footer>
   </div>
 </div>
@@ -1626,7 +1626,6 @@ const I18N_EN = {
   "代理已保存，下次请求生效": "Proxy saved; applies to the next request",
   "代理已移除，恢复默认网络": "Proxy removed; default network restored",
   "请先保存代理设置，再重新打开此窗口测试": "Save the proxy settings first, then reopen this dialog to test them",
-  "正在通过当前输入的代理检测出口与 Muse 会话…": "Checking egress and Muse session through the entered proxy…",
   "代理连通：已确认": "Proxy connectivity: confirmed",
   "代理连通：未通过": "Proxy connectivity: failed",
   "代理连通：未确认": "Proxy connectivity: unconfirmed",
@@ -1720,7 +1719,8 @@ const I18N_EN = {
   "导入账号": "Import accounts",
   "清空": "Clear",
   "账号列表": "Accounts",
-  "● 自动保活轮转中 (30m)": "● Auto keep-alive rotation on (30m)",
+  "● 自动保活轮转中 (15m)": "● Auto keep-alive rotation on (15m)",
+  "此实例通过镜像部署，请从配置的仓库分支更新容器": "This instance runs from a container image; update the container from the configured repository branch",
   "⚡ 一键保活所有账号": "⚡ Keep all accounts alive now",
   "标签": "Label",
   "账号 ID": "Account ID",
@@ -2145,7 +2145,6 @@ const I18N_EN_PATTERNS = ([
   ["✓ 会话有效，可正常生成；额度已刷新：(.*?)%", "✓ Session valid; generation should work; quota refreshed: $1%"],
   ["✓ 会话有效，可正常生成；额度读取失败：(.*)", "✓ Session valid; generation should work; quota read failed: $1"],
   ["✓ 已成功更新至最新版本 (.+?) \\(([^()]*)\\)，服务正在重启，就绪后将自动刷新页面…", "✓ Successfully updated to the latest version $1 ($2); the service is restarting and the page will refresh automatically when ready…"],
-  ["✗ 保活失败: (.*)", "✗ Keep-alive failed: $1"],
   ["指定账号 (.+?) 不存在或已禁用", "Account $1 does not exist or is disabled"],
   ["请求参数校验失败：(.*)", "Request parameter validation failed: $1"],
   ["会话正常 \\(VM: (.*?)\\)", "Session OK (VM: $1)"],
@@ -2248,10 +2247,12 @@ if (LANG === 'en') {
 
 /* ================= 基础 ================= */
 const $ = id => document.getElementById(id);
+function _lsGet(k){ try{ return localStorage.getItem(k); }catch(e){ return null; } }
+function _lsSet(k, v){ try{ localStorage.setItem(k, v); return true; }catch(e){ return false; } }
 const KEY_STORE = 'muse2api_key';
 const _urlKey = new URLSearchParams(location.search).get('key') || '';
-let KEY = localStorage.getItem(KEY_STORE) || _urlKey || '';
-if (!localStorage.getItem(KEY_STORE) && _urlKey) {
+let KEY = _lsGet(KEY_STORE) || _urlKey || '';
+if (_urlKey) {
   try {
     const u = new URL(location.href);
     u.searchParams.delete('key');
@@ -2400,7 +2401,7 @@ function ago(ts){
 }
 function cp(el){
   const t = el.parentElement.innerText.replace(/^(复制|Copy)\n?/, '');
-  navigator.clipboard.writeText(t).then(() => toast('已复制', 'ok'));
+  copyText(t);
 }
 
 /* ================= 页签 ================= */
@@ -2525,11 +2526,12 @@ async function rotateKey(){
     realKey = d.api_key;
     ++keyAttempt;
     KEY = d.api_key;
-    localStorage.setItem(KEY_STORE, KEY);
+    const saved = _lsSet(KEY_STORE, KEY);
     $('key').value = KEY;
     keyShown = true; renderKey();
+    fillExtFields($('inBase').value);
     $('cmdText').textContent = buildCmd($('inBase').value);
-    toast('已生成新 Key 并立即生效，本页已自动更新', 'ok');
+    toast(saved ? '已生成新 Key 并立即生效，本页已自动更新' : '已生成新 Key 并立即生效（浏览器本地存储不可用，请手动复制保存）', saved ? 'ok' : 'warn');
   }catch(e){ toast('生成失败：' + e.message, 'bad'); }
 }
 
@@ -2570,9 +2572,10 @@ function quotaBadge(a){
 }
 
 async function queryQuota(aid, btn){
+  const origHtml = btn ? btn.innerHTML : '';
   if (btn){ btn.disabled = true; btn.textContent = '查询中…'; }
   try{
-    const q = await api(`/admin/accounts/${aid}/quota`, {method:'POST'});
+    const q = await api(`/admin/accounts/${encodeURIComponent(aid)}/quota`, {method:'POST'});
     if (q.found){
       const extra = q.extra_left ? `，额外剩 ${q.extra_left}` : '';
       toast(`额度：${q.plan || '?'}，周用量已用 ${q.weekly_used_pct ?? '?'}%${extra}`, 'ok');
@@ -2582,7 +2585,7 @@ async function queryQuota(aid, btn){
     loadPool();
   }catch(e){
     toast('额度查询失败：' + e.message, 'bad');
-    if (btn){ btn.disabled = false; btn.textContent = '额度'; }
+    if (btn){ btn.disabled = false; btn.innerHTML = origHtml; }
   }
 }
 
@@ -2647,11 +2650,14 @@ async function loadPool(){
                                       a.expires_at - now < 12 * 3600);
     const bar = $('expWarn');
     if (soon.length){
-      const dead = soon.filter(a => a.expires_at <= now).length;
-      const names = soon.slice(0, 4).map(a => esc(a.label)).join('、') +
-                    (soon.length > 4 ? ` 等 ${soon.length} 个` : '');
+      const deadList = soon.filter(a => a.expires_at <= now);
+      const expiringList = soon.filter(a => a.expires_at > now);
+      const dead = deadList.length;
+      const fmtNames = list => list.slice(0, 4).map(a => esc(a.label)).join('、') +
+                               (list.length > 4 ? ` 等 ${list.length} 个` : '');
+      const names = fmtNames(expiringList.length ? expiringList : soon);
       $('expWarnText').innerHTML = dead
-        ? `⚠️ <b>${dead} 个账号已过期</b>，${soon.length - dead ? `另有 ${soon.length - dead} 个即将过期（${names}）` : names}。` +
+        ? `⚠️ <b>${dead} 个账号已过期</b>，${expiringList.length ? `另有 ${expiringList.length} 个即将过期（${names}）` : fmtNames(deadList)}。` +
           `过期的账号无法生成，请重新登录一次（约 30 秒）。`
         : `⏳ <b>${names}</b> 的有效期不足 12 小时。muse.ai 的会话约 2 天到期且不会因使用而延长，` +
           `建议现在重新登录一次，避免生成时突然失败。`;
@@ -2777,7 +2783,11 @@ async function addAccount(fromManual){
   const raw = ckEl.value.trim();
   if (!raw) return toast('请先粘贴 Cookie', 'warn');
   const lines = raw.split('\n').map(s => s.trim()).filter(Boolean);
-  const body = (lines.length > 1) ? {batch: raw} : {label: label, cookie_header: raw};
+  const looksJsonObj = raw.startsWith('{') || raw.startsWith('[');
+  const singleBatch = lines.length === 1 && /^[^=|]+\|.+/.test(lines[0]);
+  const body = (!looksJsonObj && (lines.length > 1 || singleBatch))
+    ? {batch: raw}
+    : {label: label, cookie_header: raw};
   try{
     const r = await api('/admin/accounts', {method:'POST', body: JSON.stringify(body)});
     if (r.warning) toast(r.warning, 'warn');
@@ -2794,7 +2804,7 @@ async function addAccount(fromManual){
 async function testAcc(id){
   toast('正在真实打开 muse.ai 校验会话…');
   try{
-    const r = await api(`/admin/accounts/${id}/test`, {method:'POST'});
+    const r = await api(`/admin/accounts/${encodeURIComponent(id)}/test`, {method:'POST'});
     const quotaStatus = r.quota_error ? `；额度读取失败：${r.quota_error}` : r.quota ? `；额度已刷新：${r.quota.weekly_used_pct ?? '?'}%` : '';
     toast((r.ok ? '✓ ' : '✗ ') + r.message + quotaStatus, r.ok && !r.quota_error ? 'ok' : 'warn');
     loadPool();
@@ -2911,7 +2921,7 @@ $('proxyTest').addEventListener('click', testProxy);
 async function keepaliveOne(id){
   toast('正在为该账号执行会话静默续期…');
   try{
-    const r = await api(`/admin/accounts/${id}/keepalive`, {method:'POST'});
+    const r = await api(`/admin/accounts/${encodeURIComponent(id)}/keepalive`, {method:'POST'});
     toast(r.ok ? `✓ 账号保活成功，新到期时间已更新` : `✗ 保活失败: ${r.error||'未知错误'}`, r.ok ? 'ok' : 'bad');
     loadPool();
   }catch(e){ toast('保活失败：' + e.message, 'bad'); }
@@ -2937,7 +2947,7 @@ async function keepaliveAll(){
 
 async function toggleAcc(id, enabled){
   try{
-    await api(`/admin/accounts/${id}`, {method:'PATCH', body: JSON.stringify({enabled})});
+    await api(`/admin/accounts/${encodeURIComponent(id)}`, {method:'PATCH', body: JSON.stringify({enabled})});
     toast(enabled ? '已启用' : '已禁用', 'ok'); loadPool();
   }catch(e){ toast('操作失败：' + e.message, 'bad'); }
 }
@@ -2946,7 +2956,7 @@ async function renameAcc(id, old){
   const label = prompt('新的账号标签：', old);
   if (label === null || !label.trim()) return;
   try{
-    await api(`/admin/accounts/${id}`, {method:'PATCH', body: JSON.stringify({label: label.trim()})});
+    await api(`/admin/accounts/${encodeURIComponent(id)}`, {method:'PATCH', body: JSON.stringify({label: label.trim()})});
     toast('标签已更新', 'ok'); loadPool();
   }catch(e){ toast('改名失败：' + e.message, 'bad'); }
 }
@@ -2955,7 +2965,7 @@ async function updateCookies(id){
   const v = prompt('粘贴该账号最新的 Cookie 字符串：');
   if (!v || !v.trim()) return;
   try{
-    const r = await api(`/admin/accounts/${id}/cookies`, {method:'POST', body: JSON.stringify({cookie_header: v.trim()})});
+    const r = await api(`/admin/accounts/${encodeURIComponent(id)}/cookies`, {method:'POST', body: JSON.stringify({cookie_header: v.trim()})});
     toast(`Cookie 已更新（${r.cookie_count} 条）`, 'ok'); loadPool();
   }catch(e){ toast('更新失败：' + e.message, 'bad'); }
 }
@@ -2963,7 +2973,7 @@ async function updateCookies(id){
 async function delAcc(id, label){
   if (!confirm(`确定删除账号「${label}」？此操作不可撤销。`)) return;
   try{
-    await api(`/admin/accounts/${id}`, {method:'DELETE'});
+    await api(`/admin/accounts/${encodeURIComponent(id)}`, {method:'DELETE'});
     toast('已删除', 'ok'); loadPool();
   }catch(e){ toast('删除失败：' + e.message, 'bad'); }
 }
@@ -3077,10 +3087,10 @@ function renderTasks(){
     let out = '—';
     if (item.result && item.result.url){
       const rawUrl = String(item.result.url);
-      const safeHref = (rawUrl.startsWith('/') || /^https?:\/\//i.test(rawUrl)) ? rawUrl : '#';
+      const safeHref = ((rawUrl.startsWith('/') && !rawUrl.startsWith('//')) || /^https?:\/\//i.test(rawUrl)) ? rawUrl : '#';
       out = `<a class="task-res-link" href="${esc(safeHref)}" target="_blank" rel="noopener noreferrer">查看结果 ↗</a>${item.result.bytes ? ` <span class="mono">${fmtBytes(item.result.bytes)}</span>` : ''}`;
     } else if (item.error){
-      out = `<span style="color:var(--bad)">${esc(item.error).slice(0,120)}</span>`;
+      out = `<span style="color:var(--bad)">${esc(String(item.error).slice(0,120))}</span>`;
     }
     const kindBadge = item.kind === 'video'
       ? '<span class="badge info">视频</span>'
@@ -3093,10 +3103,17 @@ function renderTasks(){
       <td class="mono">${taskDuration(item)}</td>
       <td class="mono">${fmtTime(item.created_at)}</td>
       <td>${out}</td>
-      <td><button class="danger mini icon-btn" onclick="delTask('${item.id}')" title="删除" aria-label="删除"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg></button></td>
+      <td><button class="danger mini icon-btn" data-del-task="${esc(encodeURIComponent(String(item.id)))}" title="删除" aria-label="删除"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg></button></td>
     </tr>`;
   }).join('');
 }
+
+$('taskBody')?.addEventListener('click', (e) => {
+  const btn = e.target.closest('button[data-del-task]');
+  if (!btn) return;
+  try { delTask(decodeURIComponent(btn.dataset.delTask)); }
+  catch(_) { delTask(btn.dataset.delTask); }
+});
 
 function onTaskFilterChange(){ taskPage = 1; renderTasks(); }
 function resetTaskFilters(){
@@ -3120,7 +3137,10 @@ async function loadTasks(){
   try{
     const d = await api('/admin/tasks?limit=200');
     allTasks = d.tasks || [];
-    $('taskCount').textContent = allTasks.length;
+    const total = typeof d.total === 'number' ? d.total : allTasks.length;
+    $('taskCount').textContent = (d.truncated && total > allTasks.length)
+      ? `${allTasks.length} / ${total}`
+      : allTasks.length;
     updateTaskStats(allTasks);
     renderTasks();
   }catch(e){
@@ -3128,7 +3148,7 @@ async function loadTasks(){
   }
 }
 async function delTask(id){
-  try{ await api('/admin/tasks/' + id, {method:'DELETE'}); loadTasks(); }
+  try{ await api('/admin/tasks/' + encodeURIComponent(id), {method:'DELETE'}); loadTasks(); }
   catch(e){ toast('删除失败：' + e.message, 'bad'); }
 }
 async function clearTasks(){
@@ -3331,7 +3351,7 @@ function renderMedia(){
         <div class="nm" title="${esc(m.name)}">${esc(m.name)}</div>
         <div style="margin-top:3px">${fmtBytes(m.bytes)} · ${fmtTime(m.mtime)}</div>
         <div class="ac">
-          <a class="tile-ic-btn info" href="${esc(m.url)}" target="_blank" ${m.kind === 'video' ? 'data-play-video' : ''} title="${openTip}" aria-label="${openTip}">
+          <a class="tile-ic-btn info" href="${esc(m.url)}" target="_blank" rel="noopener noreferrer" ${m.kind === 'video' ? 'data-play-video' : ''} title="${openTip}" aria-label="${openTip}">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
           </a>
           <a class="tile-ic-btn" href="${esc(m.url)}" download title="下载" aria-label="下载">
@@ -3437,7 +3457,8 @@ async function runImage(){
         if (++failures >= 6) throw new Error('状态查询暂时失败，请在任务记录查看，勿重复提交');
       }
     }
-    const it = r.data[0];
+    const it = (Array.isArray(r.data) && r.data[0]) || null;
+    if (!it) throw new Error('任务已完成但未返回图片数据');
     box.innerHTML = `<b style="color:var(--ok)">✓ 生成成功</b>
       <span class="mono" style="color:var(--muted);margin-left:10px">${((Date.now()-t0)/1000).toFixed(1)}s · ${fmtBytes(it.bytes)}</span>
       <img src="${esc(it.url)}" alt="">
@@ -3459,8 +3480,19 @@ async function runVideo(){
   try{
     const t = await api('/v1/videos', {method:'POST', body: JSON.stringify({
       prompt, duration: parseInt($('vidDur').value) || 5, size: $('vidSize').value})});
-    const tick = async () => {
-      const s = await api('/v1/videos/' + t.id);
+    const deadline = Date.now() + 20 * 60 * 1000;
+    let failures = 0;
+    while (true){
+      if (Date.now() >= deadline) throw new Error('等待超过 20 分钟，请在任务记录查看结果，勿重复提交');
+      let s;
+      try{
+        s = await api('/v1/videos/' + encodeURIComponent(t.id));
+        failures = 0;
+      }catch(e){
+        if (++failures >= 6) throw new Error('状态查询暂时失败，请在任务记录查看，勿重复提交');
+        await new Promise(resolve => setTimeout(resolve, 4000));
+        continue;
+      }
       const el = ((Date.now()-t0)/1000).toFixed(0);
       if (s.status === 'succeeded' || s.status === 'completed'){
         const vurl = (s.result && s.result.url) || s.url || '';
@@ -3469,19 +3501,19 @@ async function runVideo(){
           <span class="mono" style="color:var(--muted);margin-left:10px">${el}s · ${fmtBytes(vbytes)}</span>
           <video src="${esc(vurl)}" controls playsinline></video>
           <pre class="out">${esc(JSON.stringify(s, null, 2))}</pre>`;
-        btn.disabled = false; btn.textContent = '开始生成视频';
         loadMedia(); loadTasks();
+        break;
       }else if (s.status === 'failed'){
         box.innerHTML = `<b style="color:var(--bad)">✗ 生成失败</b><pre class="out">${esc(s.error||'')}</pre>`;
-        btn.disabled = false; btn.textContent = '开始生成视频';
+        break;
       }else{
         box.innerHTML = `<span class="spin"></span>任务 ${esc(s.status)} · 已等待 ${el}s（视频通常 60–120 秒）…`;
-        setTimeout(tick, 4000);
+        await new Promise(resolve => setTimeout(resolve, 4000));
       }
-    };
-    tick();
+    }
   }catch(e){
-    box.innerHTML = `<b style="color:var(--bad)">✗ 创建任务失败</b><pre class="out">${esc(e.message)}</pre>`;
+    box.innerHTML = `<b style="color:var(--bad)">✗ 生成失败</b><pre class="out">${esc(e.message)}</pre>`;
+  }finally{
     btn.disabled = false; btn.textContent = '开始生成视频';
   }
 }
@@ -3509,15 +3541,21 @@ function dismissUpdateBanner(){
   if (_lastRepoStatus?.local_version) $('repoTopTxt').textContent = 'v' + _lastRepoStatus.local_version;
 }
 
+let _statusInFlight = false;
+let _repoInFlight = false;
+
 async function loadRepoStatus(force){
+  if (_repoInFlight && !force) return;
+  _repoInFlight = true;
   try{
     let s = await api('/admin/update/check' + (force ? '?force=true' : ''));
     _lastRepoStatus = s;
+    const repoUrl = /^https?:\/\//i.test(s.repo_url || '') ? String(s.repo_url) : '';
     for (const id of ['repoHomeLink','repoPanelLink','repoFooterLink']) {
-      const link=$(id); if(link && /^https?:\/\//i.test(s.repo_url || '')){link.href=s.repo_url;link.title=s.repo_url;}
+      const link=$(id); if(link && repoUrl){link.href=repoUrl;link.title=repoUrl;}
     }
-    if($('repoPanelLink')) $('repoPanelLink').textContent=s.repo_url.replace('https://github.com/','')+' ↗';
-    if($('repoCommitsLink') && /^https?:\/\//i.test(s.repo_url || '')) $('repoCommitsLink').href=s.repo_url+'/commits/'+encodeURIComponent(s.repo_ref||'main');
+    if($('repoPanelLink')) $('repoPanelLink').textContent=(repoUrl ? repoUrl.replace('https://github.com/','') : 'repository')+' ↗';
+    if($('repoCommitsLink') && repoUrl) $('repoCommitsLink').href=repoUrl+'/commits/'+encodeURIComponent(s.repo_ref||'main');
     const badge = $('repoBadge');
     const topBtn = $('btnRepoTop');
     const desc = $('repoStatusDesc');
@@ -3546,7 +3584,7 @@ async function loadRepoStatus(force){
       : ((bannerHighlights || [])[0] || s.remote_msg || state);
     banner.classList.toggle('show', !!notify && !!s.remote_sha);
     desc.innerHTML = `${LANG === 'en' ? 'Installed version: ' : '当前已部署版本：'}<code>${esc(lVer)}</code>（Commit: <code>${esc(s.local_sha || '—')}</code>） · ` +
-      `${LANG === 'en' ? 'Update source: ' : '更新来源：'}<a href="${esc(s.repo_url)}" target="_blank">${esc(s.repo_url)}</a> / <code>${esc(s.repo_ref || 'main')}</code><br>` +
+      `${LANG === 'en' ? 'Update source: ' : '更新来源：'}<a href="${esc(repoUrl || '#')}" target="_blank" rel="noopener noreferrer">${esc(repoUrl || '—')}</a> / <code>${esc(s.repo_ref || 'main')}</code><br>` +
       `${LANG === 'en' ? 'Remote version: ' : '远端版本：'}<code>${esc(s.remote_version || '未知')}</code>（Commit: <code>${esc(s.remote_sha || '—')}</code>）` +
       (s.check_error ? `<br>${esc(s.check_error)}` : '') +
       (s.managed_deployment ? '<br>此实例通过镜像部署，更新需从上述分支构建并切换容器。' : '');
@@ -3563,7 +3601,7 @@ async function loadRepoStatus(force){
     if (Array.isArray(s.recent_commits) && s.recent_commits.length){
       html += `<div><b style="color:var(--text)">📜 官方仓库最近提交动态：</b><div style="margin-top:5px;display:flex;flex-direction:column;gap:4px">` +
         s.recent_commits.slice(0, 5).map(c => {
-          const safeUrl = /^https?:\/\//i.test(c.url || '') ? c.url : (s.repo_url || '#');
+          const safeUrl = /^https?:\/\//i.test(c.url || '') ? c.url : (repoUrl || '#');
           return `<div style="display:flex;gap:8px;align-items:center"><a href="${esc(safeUrl)}" target="_blank" rel="noopener noreferrer" class="mono" style="color:var(--accent)">[${esc(c.sha)}]</a><span>${esc(c.message)}</span><span class="mono" style="margin-left:auto">${esc((c.date||'').replace('T',' ').replace('Z',''))}</span></div>`;
         }
         ).join('') + `</div></div>`;
@@ -3572,6 +3610,8 @@ async function loadRepoStatus(force){
     if (force) toast(state, sameRelease ? '' : s.up_to_date === true ? 'ok' : 'warn');
   }catch(e){
     if ($('repoBadge')) { $('repoBadge').className = 'badge mute'; $('repoBadge').textContent = '待鉴权'; }
+  }finally{
+    _repoInFlight = false;
   }
 }
 
@@ -3608,7 +3648,7 @@ async function upgradeNow(){
 
 let generationQueueLoaded = false;
 function renderGenerationQueue(settings, config) {
-  if (!settings) return;
+  if (!settings || !config) return;
   if (!generationQueueLoaded) { $('generationQueueTimeout').value = settings.queue_timeout; generationQueueLoaded = true; }
   $('generationQueueSummary').textContent = LANG === 'en'
     ? `Execution budget: video ${config.video_timeout}s · image ${config.image_timeout}s`
@@ -3631,6 +3671,8 @@ function taskDuration(task) {
 
 /* ================= 总览刷新 ================= */
 async function loadStatus(){
+  if (_statusInFlight) return;
+  _statusInFlight = true;
   try{
     const d = await api('/admin/status');
     renderGenerationQueue(d.generation_queue, d.config);
@@ -3646,8 +3688,10 @@ async function loadStatus(){
       $('pSvc').innerHTML = '<span class="led"></span>服务 <b>待登录</b>';
     } else {
       $('pSvc').className = 'pill off';
-      $('pSvc').innerHTML = '<span class="led"></span>服务 <b>' + esc(e.message).slice(0,28) + '</b>';
+      $('pSvc').innerHTML = '<span class="led"></span>服务 <b>' + esc(String(e.message).slice(0,28)) + '</b>';
     }
+  }finally{
+    _statusInFlight = false;
   }
 }
 
@@ -3655,10 +3699,12 @@ function refreshAll(){ loadStatus(); loadPool(); loadApikey(); loadRepoStatus(fa
 
 refreshAll();
 setInterval(() => {
+  if (document.hidden || authOK === false) return;
   loadStatus(); loadPool();
   if ($('tab-tasks').classList.contains('active')) loadTasks();
 }, 8000);
 setInterval(() => {
+  if (document.hidden || authOK === false) return;
   loadRepoStatus(false);
 }, 60000);
 </script>

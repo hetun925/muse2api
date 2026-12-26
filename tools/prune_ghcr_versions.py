@@ -14,6 +14,7 @@ from __future__ import annotations
 import argparse
 import base64
 import json
+import os
 import re
 import sys
 import time
@@ -33,7 +34,8 @@ def _http_json(url: str, headers: dict, method: str = "GET"):
 
 
 def list_versions(api_base: str, scope: str, owner: str, package: str, token: str) -> list[dict]:
-    prefix = f"{api_base}/user" if scope == "user" else f"{api_base}/orgs/{owner}"
+    owner_q = urllib.parse.quote(owner, safe="")
+    prefix = f"{api_base}/users/{owner_q}" if scope == "user" else f"{api_base}/orgs/{owner_q}"
     base = f"{prefix}/packages/container/{urllib.parse.quote(package, safe='')}/versions"
     out: list[dict] = []
     page = 1
@@ -65,7 +67,8 @@ def manifest_children(image_repo: str, ref: str, bearer: str) -> list[str]:
         "Accept": (
             "application/vnd.oci.image.index.v1+json, "
             "application/vnd.docker.distribution.manifest.list.v2+json, "
-            "application/vnd.oci.image.manifest.v1+json"
+            "application/vnd.oci.image.manifest.v1+json, "
+            "application/vnd.docker.distribution.manifest.v2+json"
         ),
     })
     return [m["digest"] for m in (data or {}).get("manifests", []) if m.get("digest")]
@@ -116,12 +119,14 @@ def main() -> int:
     p = argparse.ArgumentParser(description="Prune old GHCR package versions safely.")
     p.add_argument("--owner", required=True)
     p.add_argument("--package", required=True)
-    p.add_argument("--token", required=True)
+    p.add_argument("--token", default=os.environ.get("GHCR_TOKEN") or os.environ.get("GITHUB_TOKEN") or "")
     p.add_argument("--scope", choices=["user", "orgs"], default="user")
     p.add_argument("--keep-releases", type=int, default=2)
     p.add_argument("--grace-minutes", type=int, default=60)
     p.add_argument("--dry-run", action="store_true")
     args = p.parse_args()
+    if not args.token:
+        p.error("--token is required (or set GHCR_TOKEN / GITHUB_TOKEN)")
 
     image_repo = f"{args.owner}/{args.package}".lower()
     versions = list_versions("https://api.github.com", args.scope, args.owner, args.package, args.token)
@@ -153,8 +158,9 @@ def main() -> int:
         print(f"  - id={v['id']} tags={tags} digest={v['name'][:19]} created={v['created_at']}")
         if args.dry_run:
             continue
+        owner_q = urllib.parse.quote(args.owner, safe="")
         url = (
-            (f"https://api.github.com/user" if args.scope == "user" else f"https://api.github.com/orgs/{args.owner}")
+            (f"https://api.github.com/users/{owner_q}" if args.scope == "user" else f"https://api.github.com/orgs/{owner_q}")
             + "/packages/container/"
             f"{urllib.parse.quote(args.package, safe='')}/versions/{v['id']}"
         )

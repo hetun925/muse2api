@@ -138,7 +138,7 @@ async function loadCfg() {
     try {
       const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
       const u = tab && tab.url ? new URL(tab.url) : null;
-      if (u && /\/admin/.test(u.pathname)) {
+      if (u && (u.protocol === 'http:' || u.protocol === 'https:') && /\/admin/.test(u.pathname)) {
         $('base').value = u.origin;
         const k = new URLSearchParams(u.search).get('key');
         if (k) $('key').value = k;
@@ -220,6 +220,7 @@ async function run() {
     const text = await r.text();
     let data;
     try { data = JSON.parse(text); } catch (e) { data = { raw: text }; }
+    if (!data || typeof data !== 'object') data = { raw: text };
 
     if (r.status === 401) {
       return log(t('API Key 不对（服务返回 401）。\n'

@@ -25,7 +25,8 @@ async function runImage(){
         if (++failures >= 6) throw new Error('状态查询暂时失败，请在任务记录查看，勿重复提交');
       }
     }
-    const it = r.data[0];
+    const it = (Array.isArray(r.data) && r.data[0]) || null;
+    if (!it) throw new Error('任务已完成但未返回图片数据');
     box.innerHTML = `<b style="color:var(--ok)">✓ 生成成功</b>
       <span class="mono" style="color:var(--muted);margin-left:10px">${((Date.now()-t0)/1000).toFixed(1)}s · ${fmtBytes(it.bytes)}</span>
       <img src="${esc(it.url)}" alt="">
@@ -47,8 +48,19 @@ async function runVideo(){
   try{
     const t = await api('/v1/videos', {method:'POST', body: JSON.stringify({
       prompt, duration: parseInt($('vidDur').value) || 5, size: $('vidSize').value})});
-    const tick = async () => {
-      const s = await api('/v1/videos/' + t.id);
+    const deadline = Date.now() + 20 * 60 * 1000;
+    let failures = 0;
+    while (true){
+      if (Date.now() >= deadline) throw new Error('等待超过 20 分钟，请在任务记录查看结果，勿重复提交');
+      let s;
+      try{
+        s = await api('/v1/videos/' + encodeURIComponent(t.id));
+        failures = 0;
+      }catch(e){
+        if (++failures >= 6) throw new Error('状态查询暂时失败，请在任务记录查看，勿重复提交');
+        await new Promise(resolve => setTimeout(resolve, 4000));
+        continue;
+      }
       const el = ((Date.now()-t0)/1000).toFixed(0);
       if (s.status === 'succeeded' || s.status === 'completed'){
         const vurl = (s.result && s.result.url) || s.url || '';
@@ -57,19 +69,19 @@ async function runVideo(){
           <span class="mono" style="color:var(--muted);margin-left:10px">${el}s · ${fmtBytes(vbytes)}</span>
           <video src="${esc(vurl)}" controls playsinline></video>
           <pre class="out">${esc(JSON.stringify(s, null, 2))}</pre>`;
-        btn.disabled = false; btn.textContent = '开始生成视频';
         loadMedia(); loadTasks();
+        break;
       }else if (s.status === 'failed'){
         box.innerHTML = `<b style="color:var(--bad)">✗ 生成失败</b><pre class="out">${esc(s.error||'')}</pre>`;
-        btn.disabled = false; btn.textContent = '开始生成视频';
+        break;
       }else{
         box.innerHTML = `<span class="spin"></span>任务 ${esc(s.status)} · 已等待 ${el}s（视频通常 60–120 秒）…`;
-        setTimeout(tick, 4000);
+        await new Promise(resolve => setTimeout(resolve, 4000));
       }
-    };
-    tick();
+    }
   }catch(e){
-    box.innerHTML = `<b style="color:var(--bad)">✗ 创建任务失败</b><pre class="out">${esc(e.message)}</pre>`;
+    box.innerHTML = `<b style="color:var(--bad)">✗ 生成失败</b><pre class="out">${esc(e.message)}</pre>`;
+  }finally{
     btn.disabled = false; btn.textContent = '开始生成视频';
   }
 }

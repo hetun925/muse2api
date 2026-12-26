@@ -25,19 +25,24 @@ jobs:
 
       - name: Read version.json
         id: ver
+        env:
+          GH_REPOSITORY: ${{ github.repository }}
+          GH_REF: ${{ github.ref }}
+          GH_REF_NAME: ${{ github.ref_name }}
+          GH_SHA: ${{ github.sha }}
         run: |
           VERSION="$(python3 -c "import json; print(json.load(open('version.json', encoding='utf-8'))['version'])")"
-          REPO_LC="$(echo '${{ github.repository }}' | tr '[:upper:]' '[:lower:]')"
+          REPO_LC="$(printf '%s' "$GH_REPOSITORY" | tr '[:upper:]' '[:lower:]')"
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
-          echo "short_sha=${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+          echo "short_sha=${GH_SHA::7}" >> "$GITHUB_OUTPUT"
           echo "IMAGE=$REPO_LC" >> "$GITHUB_OUTPUT"
-          TAGS="ghcr.io/${REPO_LC}:latest"$'\n'"ghcr.io/${REPO_LC}:sha-${GITHUB_SHA::7}"
-          if [[ "${{ github.ref }}" == refs/tags/v* || "${{ github.event_name }}" == "workflow_dispatch" ]]; then
-            TAGS="${TAGS}"$'\n'"ghcr.io/${REPO_LC}:${VERSION}"$'\n'"ghcr.io/${REPO_LC}:v${VERSION}"
-            if [[ "${{ github.ref }}" == refs/tags/* && "${{ github.ref_name }}" != "v${VERSION}" ]]; then
-              echo "::error::Tag ${{ github.ref_name }} does not match version.json (${VERSION})"
+          TAGS="ghcr.io/${REPO_LC}:latest"$'\n'"ghcr.io/${REPO_LC}:sha-${GH_SHA::7}"
+          if [[ "$GH_REF" == refs/tags/v* ]]; then
+            if [[ "$GH_REF_NAME" != "v${VERSION}" ]]; then
+              echo "::error::Tag ${GH_REF_NAME} does not match version.json (${VERSION})"
               exit 1
             fi
+            TAGS="${TAGS}"$'\n'"ghcr.io/${REPO_LC}:${VERSION}"$'\n'"ghcr.io/${REPO_LC}:v${VERSION}"
           fi
           {
             echo "tags<<EOF"
@@ -71,14 +76,15 @@ jobs:
       - name: Keep only latest 2 GHCR versions
         env:
           PYTHONUTF8: "1"
+          GHCR_TOKEN: ${{ secrets.GHCR_TOKEN || secrets.GITHUB_TOKEN }}
+          GH_REPOSITORY: ${{ github.repository }}
+          GH_OWNER: ${{ github.repository_owner }}
         run: |
-          TOKEN="${{ secrets.GHCR_TOKEN || secrets.GITHUB_TOKEN }}"
           SCOPE="user"
-          OWNER_TYPE="$(python3 -c "import json,urllib.request; req=urllib.request.Request('https://api.github.com/repos/${{ github.repository }}', headers={'Authorization':'Bearer $TOKEN','User-Agent':'ci'}); print(json.load(urllib.request.urlopen(req))['owner']['type'])")"
+          OWNER_TYPE="$(python3 -c "import json,os,urllib.request; req=urllib.request.Request('https://api.github.com/repos/' + os.environ['GH_REPOSITORY'], headers={'Authorization':'Bearer ' + os.environ['GHCR_TOKEN'],'User-Agent':'ci'}); print(json.load(urllib.request.urlopen(req))['owner']['type'])")"
           if [ "$OWNER_TYPE" = "Organization" ]; then SCOPE="orgs"; fi
           python3 tools/prune_ghcr_versions.py \
-            --owner "${{ github.repository_owner }}" \
+            --owner "$GH_OWNER" \
             --package muse2api \
-            --token "$TOKEN" \
             --scope "$SCOPE" \
             --keep-releases 2

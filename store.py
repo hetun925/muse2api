@@ -168,6 +168,8 @@ def _write(path: str, obj):
     try:
         with os.fdopen(fd, "w", encoding="utf-8") as f:
             json.dump(obj, f, ensure_ascii=False, indent=1)
+            f.flush()
+            os.fsync(f.fileno())
         os.replace(tmp, path)
     finally:
         if os.path.exists(tmp):
@@ -191,7 +193,8 @@ class Store:
 
     # ---------- 账号 ----------
     def add_account(self, cookies: dict, label: str = "",
-                    cookies_exp: dict | None = None) -> dict:
+                    cookies_exp: dict | None = None,
+                    proxy: dict | None = None) -> dict:
         with _LOCK:
             aid = uuid.uuid4().hex[:12]
             ck, exp = clean_auth_cookies(cookies, cookies_exp)
@@ -202,6 +205,8 @@ class Store:
                    "enabled": True, "created_at": now,
                    "last_used": None, "last_keepalive": None, "use_count": 0,
                    "ok": None, "note": "", "synced_at": None}
+            if proxy is not None:
+                acc["proxy"] = proxy
             self.accounts.append(acc)
             _write(self.cfg.accounts_file, self.accounts)
             return acc
@@ -331,13 +336,29 @@ class Store:
                 "%Y-%m-%d", "%Y/%m/%d", "%m-%d", "%m/%d")
         for fmt in fmts:
             try:
-                parsed = _dt.datetime.strptime(text, fmt)
+                if "%Y" not in fmt:
+                    parsed = _dt.datetime.strptime(f"2024 {text}", f"%Y {fmt}")
+                else:
+                    parsed = _dt.datetime.strptime(text, fmt)
             except ValueError:
                 continue
             if "%Y" not in fmt:
-                parsed = parsed.replace(year=now_dt.year)
+                try:
+                    parsed = parsed.replace(year=now_dt.year)
+                except ValueError:
+                    # Leap-day label in a non-leap year: use next leap year.
+                    yr = now_dt.year + 1
+                    while not (yr % 4 == 0 and (yr % 100 != 0 or yr % 400 == 0)):
+                        yr += 1
+                    parsed = parsed.replace(year=yr)
                 if (now_dt - parsed).days > 1:
-                    parsed = parsed.replace(year=now_dt.year + 1)
+                    yr = now_dt.year + 1
+                    try:
+                        parsed = parsed.replace(year=yr)
+                    except ValueError:
+                        while not (yr % 4 == 0 and (yr % 100 != 0 or yr % 400 == 0)):
+                            yr += 1
+                        parsed = parsed.replace(year=yr)
             return int(parsed.timestamp())
         return 0
 
@@ -730,7 +751,7 @@ class Store:
             expiring = sum(1 for a in self.accounts
                            if a.get("enabled", True)
                            and a.get("expires_at")
-                           and a["expires_at"] - now < 3 * 86400)
+                           and now < a["expires_at"] < now + 3 * 86400)
             expired = sum(1 for a in self.accounts
                           if a.get("enabled", True)
                           and a.get("expires_at") and a["expires_at"] <= now)
@@ -771,15 +792,24 @@ class Store:
                 self._last_task_disk_write = now_mono
             return t
 
+    def has_active_tasks(self) -> bool:
+        with _LOCK:
+            return any(t.get("status") in ("queued", "processing") for t in self.tasks.values())
+
+    def task_count(self) -> int:
+        with _LOCK:
+            return len(self.tasks)
+
     def get_task(self, tid: str) -> dict | None:
         with _LOCK:
-            return self.tasks.get(tid)
+            t = self.tasks.get(tid)
+            return dict(t) if t is not None else None
 
     def list_tasks(self, limit: int = 50) -> list[dict]:
         with _LOCK:
             items = sorted(self.tasks.values(),
                            key=lambda t: t.get("created_at") or 0, reverse=True)
-            return items[:limit]
+            return [dict(t) for t in items[:limit]]
 
     def delete_task(self, tid: str) -> bool:
         with _LOCK:

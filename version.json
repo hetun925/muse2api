@@ -1,31 +1,19 @@
 {
-  "version": "1.6.22",
-  "updated_at": "2026-12-25",
+  "version": "1.6.23",
+  "updated_at": "2026-12-26",
   "repo": "https://github.com/hetun925/muse2api",
   "highlights": [
-    "1.6.22 全站体检与长视频生成增强：强化超过 20 秒中文语音视频的长视频分段生成指令（逐段台词隔离、无台词镜头环境音、尾帧衔接保持主体与声线、统一音画参数后用 FFmpeg 拼接且只交付完整成品）并补齐边界回归用例；修复 version.json 读取失败时更新状态与管理页回退显示陈旧 1.5.0 版本的问题。",
-    "Windows 孤儿浏览器清理：根 chrome.exe 崩溃或 Browser.close 先退出时，仍按当前实例 Profile 路径精确终止残留渲染与崩溃上报子进程，避免 Profile 锁与 chromium.log 被占用导致后续启动失败；同步加固浏览器回归测试的进程树回收。",
-    "Compose .env 透传、健康检查与发布加固：MUSE2API_CONCURRENCY、MUSE2API_PUBLIC_BASE、三类生成超时、参考图安全开关、用量估算、工具协议与存储清理等变量支持在 .env 配置后透传容器；宿主机端口支持 MUSE2API_PORT 覆盖，并新增容器 /healthz 健康检查；CI 仅在 Tag 或手动触发时发布固定版本镜像标签（main 仅更新 latest/sha），新增 Tag 自动创建/更新 GitHub Release（含扩展 zip 资产）工作流。",
-    "1.6.21 多参考图与提示词体验：查看器取原图严格限定在弹窗内新加载的图片并排除已挂载参考图，避免多图编辑误返参考图或误拉黑缩略图；单图提示词含 [图1]/@Image1 时自动生成附件对照且不强绑首帧；生图与视频直出指令减少生成前反复确认。",
-    "视频调度与额度管理：视频选号采用最久未用（LRU）优先并避开近期失败代理出口，支持 24 小时滚动额度与 7 天/周额度识别，优先按额度快照 weekly_reset 时间冷却；地区受限自动冷却并在修改代理后解除，送达失败自动切换不同代理出口的健康账号。",
-    "引擎与上传稳定性：参考图共享 8 MiB 内联预算并通过 FFmpeg 公平预压缩为 JPEG，附件被拒收时快速失败；区分生成中状态与完成声明并保留 30 秒交付复核宽限；首轮导航重发等待支持 MUSE2API_FIRST_NAV_WAIT（默认 12 秒）调整；按时长分级视频超时（420/600/840 秒）并兼容 seconds 字段。",
-    "账号会话与托管能力：One-Tap 静默续签、续签与代理测试后的完整 Cookie 快照持久化、One-Tap 失败原因诊断、额度读取成功恢复账号健康状态、无候选账号快速失败、Chromium Profile 数据卷持久化；Dockerfile 默认采用阿里云 apt 源与清华 PyPI 源，适配国内网络和飞牛 NAS。",
-    "部署与更新安全：Compose 默认使用镜像 ghcr.io/hetun925/muse2api:1.6.22 并配置 MUSE2API_REPOSITORY=hetun925/muse2api 与托管部署模式，防止面板误覆盖镜像代码；支持数据卷持久化自动生成的 API Key；版本更新支持独立 GitHub 加速前缀与代理，配置令牌时默认不向公共加速站发送凭据；Windows 后台检查版本不弹命令行窗口。",
-    "长视频与多模态接口：支持 OpenAI Chat Completions、Responses、Anthropic Messages（纯文本）及视频 content 下载流；超过 20 秒且包含中文台词的长视频自动按 10–15 秒分段生成并用 FFmpeg 拼接，分段状态不会误判为最终成品。",
-    "全站安全与健壮性加固：修复管理页账号标签与媒体文件名的存储型 XSS、扩展弹窗与油猴脚本的 HTML 注入风险、更新 Cookie 时沿用旧过期时间、队列配置损坏导致启动异常、非阻塞锁参数兼容、CDP 断连空转与 socket 超时恢复、非视频任务误用视频接口等问题，并补齐鉴权与代理校验边界。",
-    "浏览器扩展已升级至 1.0.4（安全加固与当前窗口 Cookie 隔离），更新服务后请在每个浏览器个人资料中手动重新加载扩展；油猴脚本同步更新至 1.1.3。"
+    "1.6.23 全站安全体检、稳定性修复与功能增强：新增 Anthropic /v1/messages 图片多模态输入（base64/URL）与 timeout 参数支持；更新链路代理支持 SOCKS5/SOCKS5h；任务列表接口返回 total 与 truncated 并在管理台显示总数提示；后台轮询增加鉴权/页面可见性及并发防重入保护；额度查询保留按钮图标。",
+    "安全加固：修复任务列表 DOM XSS、.env 换行注入与写锁竞争（改为可重入 RLock）、更新包解压大小写绕过与 50 MiB 流式上限、/admin/update/check 与 /admin/repo/status 鉴权、multipart 文件类型字段与分片大小限制、视频内容下载路径校验、Windows 启动脚本命令注入防护、GitHub Actions 表达式注入与 Token 命令行暴露、.gitignore/.dockerignore 敏感路径补齐。",
+    "后端与引擎稳定性：修复 GIT_ASKPASS 包装脚本、账号导入直接绑定代理、对话流式自动切号与 tool-call 代码围栏 3 字符等待、/v1/messages Anthropic 错误格式、/v1/responses response.failed 错误信息、b64_json 缺失文件 404、store 原子 fsync 与闰日重置解析、proxy 改用 DefaultSelector 与空闲超时；修复 engine 停止清理顺序、Windows 进程树与 msedge 残留回收、查看器自动关闭、非视频产物不落盘、Ctrl+Enter 兜底与中文额度耗尽/地区拒绝识别。",
+    "前端与配套工具：修复 playground 视频轮询超时/异常恢复、core.js HTTP 环境复制兜底与换 Key 同步更新扩展字段、pool.js 单行批量与多行 JSON 导入识别、updater.js repo_url 校验、油猴脚本域名精确匹配/Escape 关闭与剪贴板检测、get_muse_cookie 随机临时目录与 mailtm_otp 加密密码及网络重试、Nginx 示例 900s 超时。",
+    "配套版本：浏览器扩展保持 1.0.4、油猴脚本保持 1.1.3（含域名匹配与交互修复），只需更新服务镜像即可。"
   ],
   "highlights_en": [
-    "1.6.22 audit & long-video speech hardening: strengthens 10–15s Chinese-dialogue segmentation for videos over 20s (per-segment dialogue isolation, ambience for silent shots, tail-frame continuity for consistent subject and voice, unified-resolution/audio FFmpeg stitching with single final deliverable) plus regression cases, and fixes stale 1.5.0 version fallbacks in update status.",
-    "Orphan browser cleanup on Windows: orphaned renderer/crashpad processes holding the instance profile and chromium.log are reaped even when the root chrome.exe exits first on crash or Browser.close; browser test teardown hardened accordingly.",
-    "Compose .env pass-through, healthcheck & release hardening: concurrency, public_base, generation timeouts, reference-image safety toggles, usage estimation, tool protocol and storage cleanup settings now pass from .env into containers; host port supports MUSE2API_PORT override and a container /healthz healthcheck is built in; CI only publishes fixed version tags on tags/manual dispatch (main updates latest/sha only) and a new workflow publishes GitHub Releases automatically on v* tags.",
-    "1.6.21 references & prompts: scopes full-size lightbox extraction strictly to newly mounted dialog images while excluding mounted references, emits attachment legends for single-image [图1]/@Image1 prompts without forcing frame-0 I2V, and reduces pre-generation confirmation pauses.",
-    "Video scheduling & quotas: least-recently-used (LRU) account selection with failed-proxy avoidance, 24-hour and weekly quota detection with weekly_reset-based cooldown, region-limit cooldown cleared on proxy change, and cross-proxy failover on unconfirmed delivery.",
-    "Engine & upload resilience: fair-share 8 MiB inline image budget with FFmpeg JPEG pre-compression, fast-fail on composer attachment rejection, pending-vs-completion bubble classification with a 30-second delivery grace, configurable MUSE2API_FIRST_NAV_WAIT (default 12s), and duration-tiered default video timeouts (420/600/840s) with seconds alias support.",
-    "Account sessions & self-hosting: One-Tap silent renewal with full cookie snapshot persistence, actionable One-Tap failure diagnostics, health recovery after successful quota reads, fast failure when no candidate accounts remain, persistent Chromium profiles, and China-friendly Aliyun apt / Tsinghua PyPI defaults in Dockerfile for NAS and fnOS deployments.",
-    "Deployment & updater hardening: Compose defaults to ghcr.io/hetun925/muse2api:1.6.22 with MUSE2API_REPOSITORY=hetun925/muse2api and managed-deployment protection, durable API key storage in the data volume, updater-only GitHub mirror/proxy settings that avoid sending tokens to public mirrors by default, and hidden Git console windows on Windows.",
-    "Long-form video & multimodal APIs: OpenAI Chat Completions, Responses, Anthropic Messages (text-only) and video content download endpoints; Chinese-dialogue videos over 20 seconds are generated in 10–15 second segments and joined via FFmpeg without mistaking in-progress segments for final delivery.",
-    "Full-site security & stability audit: fixes stored XSS in admin labels/media names, HTML injection in extension popup and userscript, stale cookie expiry reuse on replacement, startup crash on corrupted queue config, non-blocking lock parameters, CDP disconnect spin/socket timeout restoration, and non-video tasks queried through video routes.",
-    "Browser extension updated to 1.0.4 (security hardening and per-window cookie store isolation); reload the unpacked extension manually in every browser profile after updating the server. Userscript updated to 1.1.3."
+    "1.6.23 full-site audit, hardening & feature enhancements: adds image vision input (base64/URL) and timeout parameter support to Anthropic /v1/messages; enables SOCKS5/SOCKS5h for GITHUB_UPDATE_PROXY; returns total/truncated metadata on /admin/tasks with UI indicator; adds visibility/auth/in-flight guards to admin polling; preserves quota button SVG icons.",
+    "Security hardening: fixes task-list DOM XSS, .env newline injection and RLock concurrency, case-insensitive tarball exclusion with 50 MiB streaming cap, auth on /admin/update/check & /admin/repo/status, multipart part-size and field-type guards, video content path checks, Windows launcher command-injection guards, GitHub Actions expression injection & CLI token exposure, and .gitignore/.dockerignore secret rules.",
+    "Backend & engine resilience: fixes GIT_ASKPASS wrappers, atomic proxy binding on account import, chat failover and 3-char streaming tool-call fence detection, Anthropic error schema on /v1/messages, response.failed error payloads, 404 on missing b64_json media, store fsync & leap-day reset parsing, DefaultSelector with idle timeout in proxy relay, engine stop/Windows process-tree/msedge cleanup, lightbox auto-close, rejected non-video cleanup, Ctrl+Enter fallback, and Chinese quota/region refusal parsing.",
+    "Frontend & tools: hardens video polling in playground, HTTP clipboard fallback & rotateKey extension sync, single-line batch & multi-line JSON cookie import, updater repo_url validation, userscript domain matching/Escape close/clipboard checks, random profile dir in get_muse_cookie, secrets passwords & network retries in mailtm_otp, and 900s Nginx example timeouts.",
+    "Extension stays at 1.0.4 and userscript at 1.1.3 (with domain/UX fixes); update the service image only."
   ]
 }

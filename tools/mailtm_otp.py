@@ -9,7 +9,7 @@
     python3 mailtm_otp.py --addr a@b.c --pass xxx   # 复用已有地址
     python3 mailtm_otp.py --timeout 600  # 轮询时长（秒），默认 900
 """
-import argparse, json, random, re, string, sys, time, urllib.request, urllib.error
+import argparse, json, re, secrets, string, sys, time, urllib.request, urllib.error
 
 API = "https://api.mail.tm"
 
@@ -35,9 +35,13 @@ def new_account():
     """申请一个新地址，返回 (address, password, token)。"""
     d = req("/domains")
     domains = d["hydra:member"] if isinstance(d, dict) else d  # 新版返回数组，旧版 hydra 包装
-    domain = next(x["domain"] for x in domains if x.get("isActive", True))
-    user = "".join(random.choices(string.ascii_lowercase + string.digits, k=12))
-    addr, pwd = f"{user}@{domain}", "".join(random.choices(string.ascii_letters + string.digits, k=16))
+    domain = next((x["domain"] for x in domains if x.get("isActive", True)), None)
+    if not domain:
+        raise SystemExit("[!] mail.tm 当前未返回可用域名，请稍后重试")
+    alphabet_user = string.ascii_lowercase + string.digits
+    alphabet_pwd = string.ascii_letters + string.digits
+    user = "".join(secrets.choice(alphabet_user) for _ in range(12))
+    addr, pwd = f"{user}@{domain}", "".join(secrets.choice(alphabet_pwd) for _ in range(16))
     req("/accounts", "POST", body={"address": addr, "password": pwd})
     token = req("/token", "POST", body={"address": addr, "password": pwd})["token"]
     return addr, pwd, token
@@ -58,13 +62,16 @@ def poll(token, timeout):
         try:
             r = req("/messages?page=1", token=token)
             msgs = r["hydra:member"] if isinstance(r, dict) else r
-        except SystemExit:
+        except (SystemExit, urllib.error.URLError, TimeoutError, OSError, json.JSONDecodeError):
             time.sleep(3); continue
         for m in msgs:
             if m["id"] in seen:
                 continue
+            try:
+                full = req(f"/messages/{m['id']}", token=token)
+            except (SystemExit, urllib.error.URLError, TimeoutError, OSError, json.JSONDecodeError):
+                time.sleep(2); continue
             seen.add(m["id"])
-            full = req(f"/messages/{m['id']}", token=token)
             frm = (full.get("from") or {}).get("address", "?")
             subj = full.get("subject", "")
             body = full.get("text") or full.get("intro") or ""

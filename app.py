@@ -135,9 +135,9 @@ CFG.ensure_dirs()
 def _runtime_app_version() -> str:
     try:
         with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "version.json"), encoding="utf-8") as handle:
-            return str(json.load(handle).get("version") or "1.6.22")
+            return str(json.load(handle).get("version") or "1.6.23")
     except Exception:
-        return "1.6.22"
+        return "1.6.23"
 
 
 app = FastAPI(title="muse2api", version=_runtime_app_version())
@@ -353,8 +353,29 @@ def _err_type(status: int) -> str:
     return "invalid_request_error"
 
 
+def _anthropic_err_type(status: int) -> str:
+    if status == 401:
+        return "authentication_error"
+    if status == 403:
+        return "permission_error"
+    if status == 404:
+        return "not_found_error"
+    if status == 429:
+        return "rate_limit_error"
+    if status >= 500:
+        return "api_error"
+    return "invalid_request_error"
+
+
 @app.exception_handler(HTTPException)
 async def _http_exc(request: Request, exc: HTTPException):
+    if request.url.path == "/v1/messages":
+        return JSONResponse(
+            status_code=exc.status_code,
+            content={"type": "error",
+                     "error": {"type": _anthropic_err_type(exc.status_code),
+                               "message": str(exc.detail)}},
+            headers=getattr(exc, "headers", None))
     if request.url.path.startswith("/v1/"):
         return JSONResponse(
             status_code=exc.status_code,
@@ -372,6 +393,11 @@ async def _validation_exc(request: Request, exc: RequestValidationError):
     # Never echo user-supplied proxy credentials in validation errors.
     errors = [{k: v for k, v in error.items() if k not in ("input", "ctx")}
               for error in exc.errors()]
+    if request.url.path == "/v1/messages":
+        return JSONResponse(status_code=422, content={
+            "type": "error",
+            "error": {"type": "invalid_request_error",
+                      "message": "请求参数校验失败：" + str(errors)[:400]}})
     if request.url.path.startswith("/v1/"):
         return JSONResponse(status_code=422, content={"error": {
             "message": "请求参数校验失败：" + str(errors)[:400],
@@ -546,7 +572,12 @@ def safe_chat_stream(cookies: dict, prompt: str, expires: dict | None,
         leased_id = None
         slot_acquired = False
         try:
-            slot_acquired = GEN_LOCK.acquire(timeout=remaining_budget())
+            while not stop_event.is_set() and time.monotonic() < deadline:
+                if GEN_LOCK.acquire(timeout=min(0.5, remaining_budget())):
+                    slot_acquired = True
+                    break
+            if stop_event.is_set():
+                return
             if not slot_acquired:
                 emit(("error", MuseGenerationError("等待对话并发槽位超时")))
                 return
@@ -574,12 +605,12 @@ def safe_chat_stream(cookies: dict, prompt: str, expires: dict | None,
                     cur_exp = alt.get("cookies_exp")
                     log.info("【对话自动切号】从账号 %s 切换到备用账号 %s (%s) 重试...",
                              account_id, alt.get("label"), cur_id)
-                elif cur_id:
-                    ACCOUNT_POOL.acquire(account_id=cur_id, timeout=remaining_budget())
-                    leased_id = cur_id
 
                 yielded = False
                 try:
+                    if attempt == 0 and cur_id:
+                        ACCOUNT_POOL.acquire(account_id=cur_id, timeout=remaining_budget())
+                        leased_id = cur_id
                     if cur_id:
                         _bind_account_proxy(store.get_account(cur_id) or {})
                         refreshed = _renew_and_persist(cur_id, wake_vm=True, force=(attempt > 0))
@@ -689,7 +720,7 @@ class VideoRequest(BaseModel):
     size: str | None = None
     aspect_ratio: str | None = None
     resolution: str | None = None
-    timeout: int | None = None
+    timeout: int | None = Field(default=None, ge=1, le=1800)
     extra: str | None = None
     image: Any = None
     images: list | None = None
@@ -719,7 +750,7 @@ class ChatRequest(BaseModel):
     stream: bool = False
     temperature: float | None = None
     max_tokens: int | None = None
-    timeout: int | None = None
+    timeout: int | None = Field(default=None, ge=1, le=1800)
     prompt: str | None = None       # 兼容把 prompt 直接放顶层的客户端
     # 下面这些声明出来只是为了「能读到」，muse.ai 端不做对应处理
     tools: list | None = None
@@ -735,7 +766,7 @@ class ResponsesRequest(BaseModel):
     instructions: str | None = None
     stream: bool = False
     max_output_tokens: int | None = None
-    timeout: int | None = None
+    timeout: int | None = Field(default=None, ge=1, le=1800)
     tools: list | None = None
     store: bool | None = None
 
@@ -1831,8 +1862,11 @@ def _image_response(req: ImageRequest, res: dict) -> dict:
             "size": req.size or "auto", "kind": res["kind"], "bytes": res["size"]}
     if req.response_format == "b64_json":
         fpath = res.get("path") or os.path.join(CFG.media_dir, res["filename"])
-        with open(fpath, "rb") as f:
-            item["b64_json"] = base64.b64encode(f.read()).decode()
+        try:
+            with open(fpath, "rb") as f:
+                item["b64_json"] = base64.b64encode(f.read()).decode()
+        except FileNotFoundError:
+            raise HTTPException(404, "图片文件已被清理或不存在") from None
         item.pop("url", None)
     return {"created": int(time.time()), "data": [item]}
 
@@ -1976,7 +2010,9 @@ async def images_edits(request: Request, _=Depends(auth)):
     if "multipart/form-data" in content_type:
         try:
             form = await request.form(
-                max_files=MAX_REFERENCE_IMAGES, max_fields=20)
+                max_files=MAX_REFERENCE_IMAGES,
+                max_fields=20,
+                max_part_size=MAX_REFERENCE_IMAGE_BYTES + 1024)
         except Exception as exc:
             raise HTTPException(400, f"multipart 表单解析失败: {type(exc).__name__}") from None
         async_mode = str(form.get("async", False)).strip().lower() in ("1", "true", "yes", "on")
@@ -1988,10 +2024,19 @@ async def images_edits(request: Request, _=Depends(auth)):
         aspect_ratio = form.get("aspect_ratio")
         response_format = form.get("response_format") or "url"
         timeout_val = form.get("timeout")
+        for _fname, _fval in (
+            ("model", model),
+            ("size", size),
+            ("aspect_ratio", aspect_ratio),
+            ("response_format", response_format),
+            ("timeout", timeout_val),
+        ):
+            if hasattr(_fval, "read"):
+                raise HTTPException(400, f"{_fname} 必须是文本字段")
         if timeout_val:
             try:
                 timeout = int(timeout_val)
-            except ValueError:
+            except (TypeError, ValueError):
                 raise HTTPException(400, f"timeout 不是有效整数: {str(timeout_val)[:50]}") from None
         # image 可重复提交；video / audio / file 同样可重复，按字段顺序排在 image 之后
         img_fields = [(name, value) for name in ("image", "image[]", "video", "audio", "file")
@@ -2176,12 +2221,15 @@ def get_video_content(task_id: str, _=Depends(auth)):
     url = t.get("url") or result.get("url") or ""
     name = result.get("filename") or os.path.basename(str(url).split("?", 1)[0])
     name = os.path.basename(str(name or ""))
-    if not name:
+    if not name or name.startswith(".") or name in (".", ".."):
         raise HTTPException(404, "该任务还没有可用的视频文件")
+    base_dir = os.path.realpath(CFG.media_dir)
     path = os.path.join(CFG.media_dir, name)
-    if not os.path.isfile(path):
+    if os.path.islink(path) or os.path.commonpath([base_dir, os.path.realpath(path)]) != base_dir or not os.path.isfile(path):
         raise HTTPException(404, "文件不存在")
-    return FileResponse(path, media_type="video/mp4", filename=name,
+    import mimetypes
+    media_type, _ = mimetypes.guess_type(path)
+    return FileResponse(path, media_type=media_type or "video/mp4", filename=name,
                         headers={"Cache-Control": "private, no-store"})
 
 
@@ -2337,7 +2385,7 @@ async def chat_completions(req: ChatRequest, response: Response = None, _=Depend
                         buf += chunk
                         if mode is None:
                             head = buf.lstrip()
-                            if len(head) >= 2:
+                            if len(head) >= 3 or (len(head) >= 2 and not head.startswith("`")):
                                 if head[0] in "{[" or head.startswith("```"):
                                     mode = "maybe_tool"
                                 else:
@@ -2370,10 +2418,6 @@ async def chat_completions(req: ChatRequest, response: Response = None, _=Depend
             except MuseAuthError as exc:
                 yield _sse({"error": {"message": str(exc), "type": "auth_error", "code": 401}})
             except MuseGenerationError as exc:
-                try:
-                    engine.reset_thread()
-                except Exception:
-                    pass
                 yield _sse({"error": {"message": str(exc), "type": "server_error", "code": 502}})
             except Exception as exc:
                 yield _sse({"error": {"message": f"内部错误: {exc}", "type": "server_error", "code": 500}})
@@ -2526,9 +2570,14 @@ async def responses_api(req: ResponsesRequest, response: Response = None, _=Depe
                     "response": envelope("completed", full)})
             except Exception as exc:  # noqa: BLE001
                 log.warning("responses 流式失败: %s", exc)
+                failed_env = envelope("failed")
+                failed_env["error"] = {"code": _err_type(401 if isinstance(exc, MuseAuthError) else 502),
+                                       "message": str(exc)}
+                if failed_env.get("output"):
+                    failed_env["output"][0]["status"] = "failed"
                 yield _sse_event("response.failed", {
                     "type": "response.failed",
-                    "response": envelope("failed")})
+                    "response": failed_env})
         return StreamingResponse(sync_stream(), media_type="text/event-stream",
                                  headers=_usage_headers(_SSE_HEADERS))
 
@@ -2556,16 +2605,41 @@ class AnthropicMessagesRequest(BaseModel):
     max_tokens: int | None = 4096
     stream: bool = False
     temperature: float | None = None
+    timeout: int | None = Field(default=None, ge=1, le=1800)
     tools: list[dict] | None = None
+
+
+def _extract_anthropic_images(messages: list[dict]) -> list[str]:
+    refs: list[str] = []
+    for m in messages:
+        content = m.get("content")
+        if not isinstance(content, list):
+            continue
+        for block in content:
+            if not isinstance(block, dict) or block.get("type") != "image":
+                continue
+            src = block.get("source")
+            if not isinstance(src, dict):
+                continue
+            stype = str(src.get("type") or "").strip().lower()
+            if stype == "base64":
+                media_type = str(src.get("media_type") or "image/png").strip()
+                data = str(src.get("data") or "").strip()
+                if data:
+                    refs.append(f"data:{media_type};base64,{data}")
+            elif stype == "url":
+                url = str(src.get("url") or "").strip()
+                if url:
+                    refs.append(url)
+    return refs
 
 
 @app.post("/v1/messages")
 async def anthropic_messages(req: AnthropicMessagesRequest, response: Response = None, _=Depends(auth)):
-    """Anthropic Messages API 兼容端点 —— 仅支持纯文本对话（含流式事件）。
+    """Anthropic Messages API 兼容端点 —— 支持文本与图片多模态对话（含流式事件）。
 
-    只实现纯文本子集：文本进 → 文本出（历史 tool_use / tool_result 块仅
-    扁平化为纯文本上下文，不处理 req.tools，也不会返回结构化的 tool_use，
-    固定输出 text_delta 与 stop_reason: "end_turn"）。
+    历史 tool_use / tool_result 块扁平化为纯文本上下文，不处理 req.tools，
+    也不会返回结构化的 tool_use，固定输出 text_delta 与 stop_reason: "end_turn"。
     关于工具调用的边界见 README。
     """
     system_text = ""
@@ -2608,6 +2682,9 @@ async def anthropic_messages(req: AnthropicMessagesRequest, response: Response =
         if text.strip():
             turns.append((role, text.strip()))
 
+    refs = _extract_anthropic_images(req.messages)
+    images = await asyncio.to_thread(_prepare_reference_images, refs) if refs else []
+
     full_parts = []
     if system_text:
         full_parts.append(f"【系统设定】\n{system_text}\n")
@@ -2615,8 +2692,10 @@ async def anthropic_messages(req: AnthropicMessagesRequest, response: Response =
         r_name = "User" if r == "user" else "Assistant"
         full_parts.append(f"{r_name}: {t}")
     prompt = "\n\n".join(full_parts)
-    if not turns or not prompt:
+    if not turns and not images:
         raise HTTPException(400, "messages 为空")
+    if not prompt:
+        prompt = "请描述并分析这些图片"
 
     model = resolve_model(req.model, default="muse-spark")
     acc = store.pick_account(rotate=True)
@@ -2625,7 +2704,10 @@ async def anthropic_messages(req: AnthropicMessagesRequest, response: Response =
 
     msg_id = "msg_" + uuid.uuid4().hex[:24]
     acc_id, cookies, expires = acc["id"], acc["cookies"], acc.get("cookies_exp")
-    timeout = int(CFG.chat_timeout)
+    timeout = int(req.timeout or CFG.chat_timeout)
+    stream_kw: dict[str, Any] = {"account_id": acc_id}
+    if images:
+        stream_kw["reference_images"] = images
 
     if req.stream:
         def sync_stream():
@@ -2653,7 +2735,7 @@ async def anthropic_messages(req: AnthropicMessagesRequest, response: Response =
                     "content_block": {"type": "text", "text": ""},
                 })
                 raw_out: list[str] = []
-                for chunk in safe_chat_stream(cookies, prompt, expires, timeout, account_id=acc_id):
+                for chunk in safe_chat_stream(cookies, prompt, expires, timeout, **stream_kw):
                     raw_out.append(chunk)
                     for piece in _pace_text(chunk):
                         yield _sse_event("content_block_delta", {
@@ -2684,7 +2766,7 @@ async def anthropic_messages(req: AnthropicMessagesRequest, response: Response =
         )
 
     def run() -> str:
-        return "".join(safe_chat_stream(cookies, prompt, expires, timeout, account_id=acc_id))
+        return "".join(safe_chat_stream(cookies, prompt, expires, timeout, **stream_kw))
 
     try:
         text = await asyncio.to_thread(run)
@@ -2776,8 +2858,12 @@ def admin_status(_=Depends(auth)):
         "stats": store.stats(),
         "generation_queue": QUEUE_POLICY.settings(),
         "tasks": store.list_tasks(20),
-        "media_count": len(os.listdir(CFG.media_dir))
-        if os.path.isdir(CFG.media_dir) else 0,
+        "media_count": sum(
+            1 for name in os.listdir(CFG.media_dir)
+            if not name.startswith(".")
+            and not os.path.islink(os.path.join(CFG.media_dir, name))
+            and os.path.isfile(os.path.join(CFG.media_dir, name))
+        ) if os.path.isdir(CFG.media_dir) else 0,
         "browser_running": bool(engine.proc and engine.proc.poll() is None),
         "essential_cookies": list(ESSENTIAL_COOKIES),
         "base_url": f"{base}/v1" if base else "",
@@ -2803,7 +2889,7 @@ def add_account(req: AccountRequest, _=Depends(auth)):
 
     if req.batch:
         for label, cookies in parse_batch(req.batch):
-            acc = store.add_account(cookies, label)
+            acc = store.add_account(cookies, label, proxy=proxy)
             seen.append(cookies)
             added.append({"id": acc["id"], "label": acc["label"],
                           "cookie_count": len(cookies),
@@ -2813,7 +2899,7 @@ def add_account(req: AccountRequest, _=Depends(auth)):
     if req.cookie_header:
         cookies.update(parse_cookie_text(req.cookie_header))
     if cookies:
-        acc = store.add_account(cookies, req.label, cookies_exp=req.expires)
+        acc = store.add_account(cookies, req.label, cookies_exp=req.expires, proxy=proxy)
         seen.append(cookies)
         added.append({"id": acc["id"], "label": acc["label"],
                       "cookie_count": len(cookies),
@@ -2821,10 +2907,6 @@ def add_account(req: AccountRequest, _=Depends(auth)):
 
     if not added:
         raise HTTPException(400, "未解析到任何 cookie，请检查格式")
-
-    if proxy:
-        for account in added:
-            store.update_account(account["id"], proxy=proxy)
 
     # 只要有一个账号把核心 cookie 凑齐就算通过（批量时按整体判断）
     missing = [n for n in ESSENTIAL_COOKIES
@@ -3029,6 +3111,8 @@ def update_cookies(aid: str, payload: dict = Body(...), _=Depends(auth)):
     acc = store.update_account(aid, cookies=cookies, cookies_exp=merged_exp, ok=None,
                                note="已更新 cookie",
                                expiry_anchor=int(time.time()))
+    if acc is None:
+        raise HTTPException(404, "账号不存在")
     return {"ok": True, "id": aid, "cookie_count": len(cookies),
             "expires_at": acc.get("expires_at")}
 
@@ -3122,7 +3206,7 @@ def get_apikey(_=Depends(auth)):
             "media_url": f"{base}/v1/media/{{name}}" if base else "/v1/media/{name}"}
 
 
-_KEY_LOCK = threading.Lock()
+_KEY_LOCK = threading.RLock()
 
 
 def _data_key_file():
@@ -3190,21 +3274,28 @@ def rotate_apikey(_=Depends(auth)):
 
 
 def _persist_env(key: str, value: str):
-    """把配置写回 .env（保留其它行，原子替换）。"""
+    """把配置写回 .env（保留其它行，原子替换，并拒绝换行注入）。"""
+    key_str = str(key or "").strip()
+    val_str = str(value if value is not None else "")
+    if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_]*", key_str):
+        raise ValueError(f"非法的环境变量名: {key_str[:40]}")
+    if any(ch in val_str for ch in ("\r", "\n", "\x00")):
+        raise ValueError("配置值不能包含换行符或空字符")
     path = os.path.join(CFG.base_dir, ".env")
-    try:
-        with open(path, encoding="utf-8") as f:
-            lines = f.read().splitlines()
-    except OSError:
-        lines = []
-    found = False
-    for i, ln in enumerate(lines):
-        if ln.strip().startswith(key + "="):
-            lines[i] = f"{key}={value}"
-            found = True
-    if not found:
-        lines.append(f"{key}={value}")
-    _atomic_secret(path, "\n".join(lines).strip() + "\n")
+    with _KEY_LOCK:
+        try:
+            with open(path, encoding="utf-8") as f:
+                lines = f.read().splitlines()
+        except OSError:
+            lines = []
+        found = False
+        for i, ln in enumerate(lines):
+            if ln.strip().startswith(key_str + "="):
+                lines[i] = f"{key_str}={val_str}"
+                found = True
+        if not found:
+            lines.append(f"{key_str}={val_str}")
+        _atomic_secret(path, "\n".join(lines).strip() + "\n")
 
 
 # ------------------------- 管理：Cookie 获取 -------------------------
@@ -3264,7 +3355,9 @@ def extension_files():
 # ------------------------- 管理：任务 / 媒体 -------------------------
 @app.get("/admin/tasks")
 def admin_tasks(limit: int = 50, _=Depends(auth)):
-    return {"tasks": store.list_tasks(max(0, min(int(limit), 5000)))}
+    tasks = store.list_tasks(max(0, min(int(limit), 5000)))
+    total = store.task_count()
+    return {"tasks": tasks, "total": total, "truncated": total > len(tasks)}
 
 
 @app.delete("/admin/tasks/{tid}")
@@ -3667,7 +3760,8 @@ def _github_update_transport(token: str = "") -> tuple[str, str, int]:
 
 
 def _github_update_get(url: str, *, token: str = "", timeout: int | None = None,
-                       headers: dict | None = None, params: dict | None = None):
+                       headers: dict | None = None, params: dict | None = None,
+                       stream: bool = False):
     """Fetch a GitHub update URL with optional updater-only proxy or mirror prefix (with direct fallback)."""
     import requests
     prefix, update_proxy, default_timeout = _github_update_transport(token=token)
@@ -3675,8 +3769,20 @@ def _github_update_get(url: str, *, token: str = "", timeout: int | None = None,
     base_kw: dict[str, Any] = {"timeout": req_timeout}
     if params is not None:
         base_kw["params"] = params
-    if update_proxy:
-        base_kw["proxies"] = {"http": update_proxy, "https": update_proxy}
+    if stream:
+        base_kw["stream"] = True
+
+    def _do_with_proxy(target_url: str, kw: dict[str, Any]):
+        if update_proxy and update_proxy.lower().startswith(("socks5://", "socks5h://")):
+            from proxy import request_proxy_context, split_proxy_url
+            p_cfg = split_proxy_url({"server": update_proxy})
+            with request_proxy_context(p_cfg) as p_kw:
+                merged_kw = {**kw, **p_kw}
+                return requests.get(target_url, **merged_kw)
+        if update_proxy:
+            kw = {**kw, "proxies": {"http": update_proxy, "https": update_proxy}}
+        return requests.get(target_url, **kw)
+
     if prefix:
         mirror_headers = dict(headers or {})
         if not (
@@ -3688,7 +3794,7 @@ def _github_update_get(url: str, *, token: str = "", timeout: int | None = None,
         if mirror_headers:
             mirror_kw["headers"] = mirror_headers
         try:
-            resp = requests.get(f"{prefix}/{url}", **mirror_kw)
+            resp = _do_with_proxy(f"{prefix}/{url}", mirror_kw)
             if getattr(resp, "status_code", 200) < 400:
                 return resp
         except Exception:
@@ -3696,7 +3802,7 @@ def _github_update_get(url: str, *, token: str = "", timeout: int | None = None,
     direct_kw = dict(base_kw)
     if headers is not None:
         direct_kw["headers"] = headers
-    return requests.get(url, **direct_kw)
+    return _do_with_proxy(url, direct_kw)
 
 
 def _read_local_version() -> dict:
@@ -3726,16 +3832,30 @@ def _git(args: list[str], timeout: int = 30):
     env["GIT_TERMINAL_PROMPT"] = "0"
     askpass_path = None
     if env.get("MUSE2API_GIT_TOKEN"):
-        fd, askpass_path = tempfile.mkstemp(prefix="m2a-askpass-", suffix=".py")
-        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+        import sys
+        py_fd, askpass_py = tempfile.mkstemp(prefix="m2a-askpass-", suffix=".py")
+        with os.fdopen(py_fd, "w", encoding="utf-8") as handle:
             handle.write(
                 "import os, sys\n"
                 "prompt = sys.argv[1] if len(sys.argv) > 1 else ''\n"
                 "token = os.environ.get('MUSE2API_GIT_TOKEN', '')\n"
                 "print('x-access-token' if 'Username' in prompt else token)\n"
             )
-        import sys
-        env["GIT_ASKPASS"] = (sys.executable + " " + askpass_path).replace("\\", "/")
+        if os.name == "nt":
+            wrap_fd, askpass_path = tempfile.mkstemp(prefix="m2a-askpass-", suffix=".cmd")
+            with os.fdopen(wrap_fd, "w", encoding="utf-8") as handle:
+                handle.write(f'@echo off\r\n"{sys.executable}" "{askpass_py}" %*\r\n')
+        else:
+            import shlex
+            wrap_fd, askpass_path = tempfile.mkstemp(prefix="m2a-askpass-", suffix=".sh")
+            with os.fdopen(wrap_fd, "w", encoding="utf-8") as handle:
+                handle.write(
+                    f"#!/bin/sh\nexec {shlex.quote(sys.executable)} {shlex.quote(askpass_py)} \"$@\"\n"
+                )
+            os.chmod(askpass_path, 0o700)
+        env["GIT_ASKPASS"] = askpass_path
+    else:
+        askpass_py = None
     # Windows 下服务由 pythonw.exe 运行，Git 子进程也必须显式隐藏窗口，
     # 否则后台检查提交状态时会短暂弹出黑色终端窗口。
     creationflags = getattr(subprocess, "CREATE_NO_WINDOW", 0) if os.name == "nt" else 0
@@ -3750,11 +3870,12 @@ def _git(args: list[str], timeout: int = 30):
             creationflags=creationflags,
         )
     finally:
-        if askpass_path:
-            try:
-                os.unlink(askpass_path)
-            except OSError:
-                pass
+        for _tmp in (askpass_path, askpass_py):
+            if _tmp:
+                try:
+                    os.unlink(_tmp)
+                except OSError:
+                    pass
 
 
 def _ensure_git_repo(token: str = ""):
@@ -3872,7 +3993,7 @@ def _upgrade_from_github_sync() -> dict:
     """Explicit upgrades pin one verified remote commit and preserve deployment data."""
     if MANAGED_DEPLOYMENT:
         raise HTTPException(409, "此实例通过镜像部署，请从配置的仓库分支构建并更新容器")
-    if GEN_LOCK.locked() or any(t.get("status") in ("queued", "processing") for t in store.tasks.values()):
+    if GEN_LOCK.locked() or store.has_active_tasks():
         raise HTTPException(409, "仍有任务排队或运行，请等待任务完成后更新")
     import tarfile
     check = _check_update_sync(force=True, _auto_upgrade=False)
@@ -3908,22 +4029,42 @@ def _upgrade_from_github_sync() -> dict:
     except Exception as exc:
         log.warning("Git 更新未完成，尝试固定提交归档 (%s)", type(exc).__name__)
     if not upgraded_via:
+        max_tar_bytes = 50 * 1024 * 1024
         response = _github_update_get(
             f"https://codeload.github.com/{REPO_SLUG}/tar.gz/{target}",
-            token=token, timeout=60)
+            token=token, timeout=60, stream=True)
         if response.status_code != 200:
             raise HTTPException(502, f"下载更新包失败 (HTTP {response.status_code})")
-        with tarfile.open(fileobj=io.BytesIO(response.content), mode="r:gz") as archive:
+        tar_buf = io.BytesIO()
+        if hasattr(response, "iter_content"):
+            total = 0
+            for chunk in response.iter_content(chunk_size=65536):
+                if not chunk:
+                    continue
+                total += len(chunk)
+                if total > max_tar_bytes:
+                    raise HTTPException(502, "更新包体积超过安全上限 (50 MiB)")
+                tar_buf.write(chunk)
+        else:
+            raw_content = response.content
+            if len(raw_content) > max_tar_bytes:
+                raise HTTPException(502, "更新包体积超过安全上限 (50 MiB)")
+            tar_buf.write(raw_content)
+        tar_buf.seek(0)
+        with tarfile.open(fileobj=tar_buf, mode="r:gz") as archive:
             for member in archive.getmembers():
                 parts = member.name.split("/", 1)
                 if len(parts) < 2 or not parts[1]:
                     continue
                 rel = parts[1].replace("\\", "/")
+                rel_low = rel.lower()
                 if (rel.startswith("/") or re.match(r"^[A-Za-z]:", rel)
                         or any(":" in seg or seg in ("", ".", "..") for seg in rel.split("/"))
                         or ".." in rel.split("/")
-                        or rel == ".env" or rel.startswith("data/")
-                        or rel.startswith(".git/")):
+                        or rel_low == ".env"
+                        or (rel_low.startswith(".env.") and rel_low != ".env.example")
+                        or rel_low == "data" or rel_low.startswith("data/")
+                        or rel_low == ".git" or rel_low.startswith(".git/")):
                     continue
                 if member.issym() or member.islnk():
                     continue
@@ -3952,7 +4093,7 @@ def _upgrade_from_github_sync() -> dict:
 
 @app.get("/admin/update/check")
 @app.get("/admin/repo/status")
-async def admin_check_update(force: bool = False):
+async def admin_check_update(force: bool = False, _=Depends(auth)):
     """供所有已部署节点实时检测 GitHub 官方仓库是否有新版本更新。"""
     return await asyncio.to_thread(_check_update_sync, force)
 
@@ -3981,6 +4122,8 @@ async def admin_repo_push(payload: dict = Body(default={}), _=Depends(auth)):
     msg = (payload.get("message") or "").strip() or f"chore: sync update ({time.strftime('%Y-%m-%d %H:%M:%S')})"
     new_token = (payload.get("github_token") or "").strip()
     if new_token:
+        if any(ch in new_token for ch in ("\r", "\n", "\x00")):
+            raise HTTPException(400, "GitHub Token 不能包含换行符或空字符")
         _persist_env("GITHUB_TOKEN", new_token)
         os.environ["GITHUB_TOKEN"] = new_token
     token = new_token or _read_env_key("GITHUB_TOKEN")

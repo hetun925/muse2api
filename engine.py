@@ -493,10 +493,23 @@ class MuseEngine:
                 try:
                     v = http_json(self._debug_url(), timeout=1)
                     if v and "webSocketDebuggerUrl" in v:
+                        old_browser = self.browser
                         self.browser = CDP(v["webSocketDebuggerUrl"], timeout=180)
+                        if old_browser is not None:
+                            try:
+                                old_browser.close()
+                            except Exception:
+                                pass
                         return
                 except Exception:
                     pass
+
+            if self.browser is not None:
+                try:
+                    self.browser.close()
+                except Exception:
+                    pass
+                self.browser = None
 
             # 清理残留锁
             for lock_name in ("SingletonLock", "SingletonSocket", "SingletonCookie"):
@@ -532,8 +545,20 @@ class MuseEngine:
         self.proc = None
         if proc is not None and proc.poll() is None:
             pid = getattr(proc, "pid", None)
+            if os.name == "nt" and isinstance(pid, int) and pid > 0:
+                # On Windows, kill the process tree while the root chrome.exe PID
+                # is still alive so crashpad/utility children are reaped too.
+                try:
+                    subprocess.run(
+                        ["taskkill", "/PID", str(pid), "/T", "/F"],
+                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=10,
+                        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+                    )
+                except Exception:  # noqa: BLE001
+                    pass
             try:
-                proc.terminate()
+                if proc.poll() is None:
+                    proc.terminate()
                 proc.wait(timeout=terminate_timeout)
             except Exception:  # noqa: BLE001
                 try:
@@ -542,17 +567,6 @@ class MuseEngine:
                     pass
                 try:
                     proc.wait(timeout=kill_timeout)
-                except Exception:  # noqa: BLE001
-                    pass
-            if os.name == "nt" and isinstance(pid, int) and pid > 0:
-                # On Windows, terminating the root chrome.exe leaves crashpad/utility
-                # children holding profile locks and chromium.log open.
-                try:
-                    subprocess.run(
-                        ["taskkill", "/PID", str(pid), "/T", "/F"],
-                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=10,
-                        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
-                    )
                 except Exception:  # noqa: BLE001
                     pass
         # Root process may already be gone (crash or external kill) while
@@ -582,17 +596,18 @@ class MuseEngine:
                 ps = _shutil.which("powershell") or _shutil.which("pwsh")
                 if not ps:
                     return
-                needle = profile.replace("'", "''")
+                needle_re = re.escape(profile).replace("'", "''")
                 script = (
-                    "Get-CimInstance Win32_Process -Filter \"Name='chrome.exe' OR Name='chromium.exe'\" "
-                    f"-ErrorAction SilentlyContinue | Where-Object {{ $_.CommandLine -and $_.CommandLine.Contains('{needle}') }} "
+                    "Get-CimInstance Win32_Process -Filter \"Name='chrome.exe' OR Name='chromium.exe' OR Name='msedge.exe'\" "
+                    f"-ErrorAction SilentlyContinue | Where-Object {{ $_.CommandLine -and ($_.CommandLine -imatch '--user-data-dir=(?:\"{needle_re}\"|{needle_re})(?:\\s|\"|$)') }} "
                     "| ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }"
                 )
                 subprocess.run([ps, "-NoProfile", "-NonInteractive", "-Command", script],
                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=10,
                                creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
             else:
-                out = subprocess.run(["pgrep", "-f", f"--user-data-dir={profile}"],
+                pattern = f"--user-data-dir={re.escape(profile)}([[:space:]]|$)"
+                out = subprocess.run(["pgrep", "-f", pattern],
                                      capture_output=True, text=True, timeout=5).stdout
                 import signal
                 me = os.getpid()
@@ -609,23 +624,25 @@ class MuseEngine:
     def stop(self):
         with self._start_lock:
             self._close_page()
-            if self.browser:
+            browser = self.browser
+            self.browser = None
+            with self._contexts_lock:
+                ctx_ids = list(self._active_contexts)
+                self._active_contexts.clear()
+            if browser:
+                for ctx_id in ctx_ids:
+                    try:
+                        browser.send("Target.disposeBrowserContext", {"browserContextId": ctx_id})
+                    except Exception:
+                        pass
                 try:
-                    self.browser.send("Browser.close")
+                    browser.send("Browser.close")
                 except Exception:
                     pass
-                with self._contexts_lock:
-                    for ctx_id in list(self._active_contexts):
-                        try:
-                            self.browser.send("Target.disposeBrowserContext", {"browserContextId": ctx_id})
-                        except Exception:
-                            pass
-                    self._active_contexts.clear()
                 try:
-                    self.browser.close()
+                    browser.close()
                 except Exception:
                     pass
-                self.browser = None
             self._reap_proc()
             with self._contexts_lock:
                 relays = list(self._proxy_relays)
@@ -661,11 +678,12 @@ class MuseEngine:
             except Exception:
                 pass
             self.page = None
-        if ctx_id and self.browser:
-            try:
-                self.browser.send("Target.disposeBrowserContext", {"browserContextId": ctx_id})
-            except Exception:
-                pass
+        if ctx_id:
+            if self.browser:
+                try:
+                    self.browser.send("Target.disposeBrowserContext", {"browserContextId": ctx_id})
+                except Exception:
+                    pass
             with self._contexts_lock:
                 self._active_contexts.discard(ctx_id)
             self.current_context_id = None
@@ -1232,27 +1250,31 @@ class MuseEngine:
                 var scope = document.querySelector('main,[class*="chat-scroll"],[class*="hatch-chat-scroll"]') || document.body;
                 var bubbleCount = scope ? scope.querySelectorAll('div[class*="hatch-chat-groupable-bubble"]').length : 0;
                 var hasAtts = document.querySelectorAll('[data-testid^="hatch-chat-attachment-presentation-"]').length > 0;
+                var hasComposerAtts = (%s) > 0;
                 var hasStop = !!(document.querySelector('[data-testid="hatch-composer-stop-button"]')
                     || document.querySelector('button[aria-label*="Stop" i]')
                     || document.querySelector('button[aria-label*="停止"]'));
                 var bodyTxt = document.body ? (document.body.innerText || '') : '';
                 var hasStuck = bodyTxt.indexOf('Still sending') !== -1 || bodyTxt.indexOf('Connecting...') !== -1;
-                if (hasStop || hasStuck || hasAtts) return true;
+                if (hasStop || hasStuck || hasAtts || hasComposerAtts) return true;
                 if (forChat) {
                     return bubbleCount >= 24;
                 }
                 return (window.location.pathname !== '/thread/new') || bubbleCount > 0;
-            })(%s)""" % ("true" if for_chat else "false"))
+            })(%s)""" % (self._ATTACHED_COUNT_JS, "true" if for_chat else "false"))
             if needs_nav:
                 self.page.send("Page.navigate", {"url": "https://muse.ai/thread/new"})
                 t_end = time.time() + 10.0
                 while time.time() < t_end:
                     time.sleep(0.08)
-                    ready = self.page.js("""(function(){
-                        return document.readyState === 'complete'
-                            && !!document.querySelector('textarea')
-                            && document.querySelectorAll('div[class*="hatch-chat-groupable-bubble"]').length === 0;
-                    })()""")
+                    try:
+                        ready = self.page.js("""(function(){
+                            return document.readyState === 'complete'
+                                && !!document.querySelector('textarea')
+                                && document.querySelectorAll('div[class*="hatch-chat-groupable-bubble"]').length === 0;
+                        })()""")
+                    except Exception:
+                        continue
                     if ready:
                         break
                 self._wait_ws_ready(self.page, timeout=12.0)
@@ -1693,8 +1715,8 @@ class MuseEngine:
             time.sleep(0.08)
 
         if clicked != "clicked":
-            # 兜底：Ctrl+Enter 或普通 Enter
-            for combo in ({"modifiers": 1}, {}):
+            # 兜底：Ctrl+Enter 或普通 Enter (CDP modifiers: 1=Alt, 2=Ctrl, 4=Meta, 8=Shift)
+            for combo in ({"modifiers": 2}, {}):
                 for t in ("keyDown", "char", "keyUp"):
                     params = {"type": t, "key": "Enter", "code": "Enter",
                               "windowsVirtualKeyCode": 13, "nativeVirtualKeyCode": 13,
@@ -1790,6 +1812,17 @@ class MuseEngine:
             matching_atts = []
             media_att_cnt = 0
             pending_card = False
+            video_media_cnt = sum(
+                1 for _a in atts
+                if not ("presentation-file" in ((_a.get("tid") or "").lower()) or ((_a.get("tid") or "").lower()).endswith("-file"))
+                and (
+                    bool(_a.get("hasVideo"))
+                    or bool(_a.get("vSrc"))
+                    or (_a.get("src") or "").endswith((".mp4", ".webm", ".mov"))
+                    or bool(_a.get("videoWrapper"))
+                    or ("video" in ((_a.get("tid") or "").lower()))
+                )
+            ) if expect == "video" else 0
             for a in atts:
                 tid = (a.get("tid") or "").lower()
                 has_video = bool(a.get("hasVideo"))
@@ -1802,7 +1835,7 @@ class MuseEngine:
                     # It must never count as a playable result.
                     if ("video" in tid or a.get("videoWrapper")) and (
                             (src and src not in baseline_sources) or
-                            (not src and len(atts) > base_att_cnt)):
+                            (not src and video_media_cnt > base_att_cnt)):
                         pending_card = True
                     # tid 含 "video" 不足以命中：muse 会先把 data-testid 标成
                     # ...-presentation-video，此时 <video> 可能尚未挂上，_ATT_JS 的
@@ -2223,12 +2256,23 @@ class MuseEngine:
     @classmethod
     def _media_quota_exhausted(cls, text: str) -> bool:
         clean = cls._clean_model_text(text, limit=2000)
-        if not clean or clean.endswith(("?", "？")) or re.search(
+        if not clean:
+            return False
+        # Split into sentences so a trailing follow-up question ("需要我先写脚本吗？")
+        # does not suppress an earlier explicit quota-exhaustion statement.
+        statements = [
+            s.strip() for s in re.split(r"(?<=[。！？!?])\s*|\n+", clean)
+            if s.strip() and not s.strip().endswith(("?", "？"))
+        ]
+        if not statements:
+            return False
+        joined = " ".join(statements)
+        if re.search(
                 r"(?:尚未|仍未|没有|未)(?:达|用完|耗尽)|(?:额度|配额)(?:已经?)?恢复(?!后)|(?:额度|配额)(?:还|仍)?(?:剩余?|可用)|"
                 r"\b(?:not|never|haven['’]t|hasn['’]t)\s+(?:yet\s+)?(?:reached|exhausted|exceeded|used up)\b|"
-                r"\b(?:limit|quota)\s+(?:has\s+)?(?:reset|recovered|been restored)\b", clean, re.I):
+                r"\b(?:limit|quota)\s+(?:has\s+)?(?:reset|recovered|been restored)\b", joined, re.I):
             return False
-        return bool(cls._QUOTA_EXHAUSTED_WEEKLY_RE.search(clean) or cls._QUOTA_EXHAUSTED_RE.search(clean))
+        return bool(cls._QUOTA_EXHAUSTED_WEEKLY_RE.search(joined) or cls._QUOTA_EXHAUSTED_RE.search(joined))
 
     # Muse can answer a video request in two assistant bubbles: a first status
     # bubble ("已按…生成启动…完成后交付" / "按 brief 生成：…") and the result with
@@ -2383,9 +2427,9 @@ class MuseEngine:
             r"^(?:could not|couldn't|cannot|can't|unable to)[^\n]{0,120}image",
         ]
         for line in reversed((text or "").splitlines()):
-            clean = cls._clean_model_text(line)
+            clean = cls._clean_model_text(line, limit=600)
             if clean and any(re.search(pattern, clean, re.I) for pattern in patterns):
-                return clean
+                return clean[:240]
         return ""
 
     # ---------------- 取字节 ----------------
@@ -2504,7 +2548,8 @@ class MuseEngine:
 
     def _chat_stream_turn(self, prompt: str, timeout: int, stop_event):
         base_agent, base_text, _ = self._poll_chat()
-        self._send(prompt)
+        if self._send(prompt) not in ("clicked", "enter-sent"):
+            raise MuseGenerationError("提示词发送未确认，已停止对话生成")
 
         t_sent = time.time()
         deadline = t_sent + timeout
@@ -2661,6 +2706,10 @@ class MuseEngine:
                 break
         if not best:
             log.warning("查看器里没有出现比 %sx%s 更大的图片，先返回缩略图", w, h)
+            try:
+                self._close_viewer()
+            except Exception:
+                pass
         return best
 
     _CLOSE_VIEWER_BTN_JS = (
@@ -3146,13 +3195,13 @@ class MuseEngine:
 
                 if data:
                     ext = self._pick_ext(mime, url, expect)
+                    kind = "video" if ext in (".mp4", ".webm", ".mov") else "image"
+                    if expect == "video" and kind != "video":
+                        raise MuseGenerationError(f"期望生成视频，但提取成品类型为图片 ({ext})，拒绝以图片冒充视频交付")
                     name = f"{uuid.uuid4().hex}{ext}"
                     dst = os.path.join(self.cfg.media_dir, name)
                     with open(dst, "wb") as f:
                         f.write(data)
-                    kind = "video" if ext in (".mp4", ".webm", ".mov") else "image"
-                    if expect == "video" and kind != "video":
-                        raise MuseGenerationError(f"期望生成视频，但提取成品类型为图片 ({ext})，拒绝以图片冒充视频交付")
                     return {"path": dst, "filename": name, "size": len(data), "ext": ext, "mime": mime,
                             "kind": kind,
                             "via": "blob", "attachment": att.get("tid"),
@@ -3170,12 +3219,16 @@ class MuseEngine:
                     time.sleep(0.1)
                     continue
                 ext = os.path.splitext(path)[1].lower() or ".bin"
+                kind = "video" if ext in (".mp4", ".webm", ".mov") else "image"
+                if expect == "video" and kind != "video":
+                    try:
+                        os.remove(path)
+                    except OSError:
+                        pass
+                    raise MuseGenerationError(f"期望生成视频，但下载成品类型为图片 ({ext})，拒绝以图片冒充视频交付")
                 name = f"{uuid.uuid4().hex}{ext}"
                 dst = os.path.join(self.cfg.media_dir, name)
                 shutil.move(path, dst)
-                kind = "video" if ext in (".mp4", ".webm", ".mov") else "image"
-                if expect == "video" and kind != "video":
-                    raise MuseGenerationError(f"期望生成视频，但下载成品类型为图片 ({ext})，拒绝以图片冒充视频交付")
                 return {"path": dst, "filename": name, "size": os.path.getsize(dst), "ext": ext, "mime": "",
                         "kind": kind,
                         "via": "download", "attachment": att.get("tid"),

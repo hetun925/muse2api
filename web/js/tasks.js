@@ -107,10 +107,10 @@ function renderTasks(){
     let out = '—';
     if (item.result && item.result.url){
       const rawUrl = String(item.result.url);
-      const safeHref = (rawUrl.startsWith('/') || /^https?:\/\//i.test(rawUrl)) ? rawUrl : '#';
+      const safeHref = ((rawUrl.startsWith('/') && !rawUrl.startsWith('//')) || /^https?:\/\//i.test(rawUrl)) ? rawUrl : '#';
       out = `<a class="task-res-link" href="${esc(safeHref)}" target="_blank" rel="noopener noreferrer">查看结果 ↗</a>${item.result.bytes ? ` <span class="mono">${fmtBytes(item.result.bytes)}</span>` : ''}`;
     } else if (item.error){
-      out = `<span style="color:var(--bad)">${esc(item.error).slice(0,120)}</span>`;
+      out = `<span style="color:var(--bad)">${esc(String(item.error).slice(0,120))}</span>`;
     }
     const kindBadge = item.kind === 'video'
       ? '<span class="badge info">视频</span>'
@@ -123,10 +123,17 @@ function renderTasks(){
       <td class="mono">${taskDuration(item)}</td>
       <td class="mono">${fmtTime(item.created_at)}</td>
       <td>${out}</td>
-      <td><button class="danger mini icon-btn" onclick="delTask('${item.id}')" title="删除" aria-label="删除"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg></button></td>
+      <td><button class="danger mini icon-btn" data-del-task="${esc(encodeURIComponent(String(item.id)))}" title="删除" aria-label="删除"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg></button></td>
     </tr>`;
   }).join('');
 }
+
+$('taskBody')?.addEventListener('click', (e) => {
+  const btn = e.target.closest('button[data-del-task]');
+  if (!btn) return;
+  try { delTask(decodeURIComponent(btn.dataset.delTask)); }
+  catch(_) { delTask(btn.dataset.delTask); }
+});
 
 function onTaskFilterChange(){ taskPage = 1; renderTasks(); }
 function resetTaskFilters(){
@@ -150,7 +157,10 @@ async function loadTasks(){
   try{
     const d = await api('/admin/tasks?limit=200');
     allTasks = d.tasks || [];
-    $('taskCount').textContent = allTasks.length;
+    const total = typeof d.total === 'number' ? d.total : allTasks.length;
+    $('taskCount').textContent = (d.truncated && total > allTasks.length)
+      ? `${allTasks.length} / ${total}`
+      : allTasks.length;
     updateTaskStats(allTasks);
     renderTasks();
   }catch(e){
@@ -158,7 +168,7 @@ async function loadTasks(){
   }
 }
 async function delTask(id){
-  try{ await api('/admin/tasks/' + id, {method:'DELETE'}); loadTasks(); }
+  try{ await api('/admin/tasks/' + encodeURIComponent(id), {method:'DELETE'}); loadTasks(); }
   catch(e){ toast('删除失败：' + e.message, 'bad'); }
 }
 async function clearTasks(){

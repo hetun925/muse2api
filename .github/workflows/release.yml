@@ -22,26 +22,30 @@ jobs:
 
       - name: Verify version and build extension asset
         id: meta
+        env:
+          GH_REF_NAME: ${{ github.ref_name }}
+          GH_REPOSITORY: ${{ github.repository }}
         run: |
           VERSION="$(python3 -c "import json; print(json.load(open('version.json', encoding='utf-8'))['version'])")"
-          if [[ "${{ github.ref_name }}" != "v${VERSION}" ]]; then
-            echo "::error::Tag ${{ github.ref_name }} does not match version.json (${VERSION})"
+          if [[ "$GH_REF_NAME" != "v${VERSION}" ]]; then
+            echo "::error::Tag ${GH_REF_NAME} does not match version.json (${VERSION})"
             exit 1
           fi
           python3 - <<'PY'
-          import json, zipfile
+          import json, os, zipfile
           from pathlib import Path
 
           meta = json.loads(Path("version.json").read_text(encoding="utf-8"))
+          image_repo = os.environ["GH_REPOSITORY"].lower()
           lines = [f"## MUSE2API v{meta['version']}", ""]
           lines.extend(f"- {item}" for item in meta.get("highlights", []))
           lines.extend([
               "",
               "### Docker 镜像",
               "",
-              f"- `ghcr.io/{meta['repo'].split('/')[-2]}/muse2api:{meta['version']}`",
-              f"- `ghcr.io/{meta['repo'].split('/')[-2]}/muse2api:v{meta['version']}`",
-              f"- `ghcr.io/{meta['repo'].split('/')[-2]}/muse2api:latest`",
+              f"- `ghcr.io/{image_repo}:{meta['version']}`",
+              f"- `ghcr.io/{image_repo}:v{meta['version']}`",
+              f"- `ghcr.io/{image_repo}:latest`",
           ])
           Path("release-notes.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
 
@@ -56,13 +60,16 @@ jobs:
       - name: Create or update release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+          GH_REPOSITORY: ${{ github.repository }}
+          GH_SHA: ${{ github.sha }}
+          REL_VERSION: ${{ steps.meta.outputs.version }}
         run: |
-          TAG="${{ github.ref_name }}"
-          TITLE="MUSE2API v${{ steps.meta.outputs.version }}"
-          if gh release view "$TAG" --repo "${{ github.repository }}" >/dev/null 2>&1; then
-            gh release edit "$TAG" --repo "${{ github.repository }}" --title "$TITLE" --notes-file release-notes.md
-            gh release upload "$TAG" muse2api-extension.zip --repo "${{ github.repository }}" --clobber
+          TITLE="MUSE2API v${REL_VERSION}"
+          if gh release view "$TAG" --repo "$GH_REPOSITORY" >/dev/null 2>&1; then
+            gh release edit "$TAG" --repo "$GH_REPOSITORY" --title "$TITLE" --notes-file release-notes.md
+            gh release upload "$TAG" muse2api-extension.zip --repo "$GH_REPOSITORY" --clobber
           else
-            gh release create "$TAG" --repo "${{ github.repository }}" --target "${{ github.sha }}" \
+            gh release create "$TAG" --repo "$GH_REPOSITORY" --target "$GH_SHA" \
               --title "$TITLE" --notes-file release-notes.md muse2api-extension.zip
           fi

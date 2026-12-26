@@ -27,7 +27,7 @@ DIRECTIVE_RE = re.compile(r"^\s*<!--\s*@(include|style|script)\s+([^\s]+)\s*-->\
 
 def _read_part(rel_path: str) -> str:
     path = (WEB_DIR / rel_path).resolve()
-    if not str(path).startswith(str(WEB_DIR.resolve())):
+    if not path.is_relative_to(WEB_DIR.resolve()):
         raise ValueError(f"Path escapes web/: {rel_path}")
     return path.read_text(encoding="utf-8").rstrip("\n")
 

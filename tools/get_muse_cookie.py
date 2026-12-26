@@ -70,18 +70,18 @@ class WS:
     """只为 CDP 用的最小 WebSocket 客户端（RFC6455，文本帧）。"""
 
     def __init__(self, url: str, timeout: float = 15.0):
-        assert url.startswith("ws://"), url
-        rest = url[5:]
-        hostport, _, path = rest.partition("/")
-        path = "/" + path
-        host, _, port = hostport.partition(":")
-        port = int(port or 80)
+        from urllib.parse import urlsplit
+        parsed = urlsplit(url)
+        host = parsed.hostname or ""
+        port = int(parsed.port or 80)
+        path = (parsed.path or "/") + (f"?{parsed.query}" if parsed.query else "")
+        host_hdr = f"[{host}]" if ":" in host else host
 
         self.sock = socket.create_connection((host, port), timeout=timeout)
         self.sock.settimeout(timeout)
         key = base64.b64encode(os.urandom(16)).decode()
         req = (f"GET {path} HTTP/1.1\r\n"
-               f"Host: {host}:{port}\r\n"
+               f"Host: {host_hdr}:{port}\r\n"
                "Upgrade: websocket\r\n"
                "Connection: Upgrade\r\n"
                f"Sec-WebSocket-Key: {key}\r\n"
@@ -161,6 +161,8 @@ class WS:
             try:
                 msg = json.loads(self.recv_text())
             except socket.timeout:
+                continue
+            except json.JSONDecodeError:
                 continue
             except ConnectionError:
                 raise
@@ -354,9 +356,7 @@ def main() -> int:
         return 3
     say(f"浏览器：{chrome}")
 
-    profile = os.path.join(tempfile.gettempdir(), "muse2api-cookie-profile")
-    shutil.rmtree(profile, ignore_errors=True)
-    os.makedirs(profile, exist_ok=True)
+    profile = tempfile.mkdtemp(prefix="muse2api-cookie-profile-")
 
     args_cmd = [
         chrome,
@@ -462,9 +462,14 @@ def main() -> int:
         if not args.keep_open:
             try:
                 proc.terminate()
+                proc.wait(timeout=10)
             except Exception:                           # noqa: BLE001
-                pass
-        shutil.rmtree(profile, ignore_errors=True)
+                try:
+                    proc.kill()
+                    proc.wait(timeout=5)
+                except Exception:                       # noqa: BLE001
+                    pass
+            shutil.rmtree(profile, ignore_errors=True)
 
 
 if __name__ == "__main__":

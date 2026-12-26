@@ -11,11 +11,12 @@
 from __future__ import annotations
 
 import json
+from pathlib import Path
 import sys
 import time
 from types import SimpleNamespace
 
-HERE = __file__.rsplit("/", 2)[0]
+HERE = str(Path(__file__).resolve().parents[1])
 sys.path.insert(0, HERE)
 
 from cdp import CDP, http_json  # noqa: E402
@@ -66,8 +67,6 @@ def main():
 
         # 2) 注入 + 两种确认判据
         print("\n=== 注入 1x1 PNG ===")
-        res = c.js(E.MuseEngine._attach_image.__doc__ and
-                   "0" or "0")  # noop placeholder
         # 直接搬 engine 的注入 JS
         inject = """(function(b64, mime){
             var bin=atob(b64); var arr=new Uint8Array(bin.length);

@@ -1,9 +1,11 @@
 /* ================= 基础 ================= */
 const $ = id => document.getElementById(id);
+function _lsGet(k){ try{ return localStorage.getItem(k); }catch(e){ return null; } }
+function _lsSet(k, v){ try{ localStorage.setItem(k, v); return true; }catch(e){ return false; } }
 const KEY_STORE = 'muse2api_key';
 const _urlKey = new URLSearchParams(location.search).get('key') || '';
-let KEY = localStorage.getItem(KEY_STORE) || _urlKey || '';
-if (!localStorage.getItem(KEY_STORE) && _urlKey) {
+let KEY = _lsGet(KEY_STORE) || _urlKey || '';
+if (_urlKey) {
   try {
     const u = new URL(location.href);
     u.searchParams.delete('key');
@@ -152,7 +154,7 @@ function ago(ts){
 }
 function cp(el){
   const t = el.parentElement.innerText.replace(/^(复制|Copy)\n?/, '');
-  navigator.clipboard.writeText(t).then(() => toast('已复制', 'ok'));
+  copyText(t);
 }
 
 /* ================= 页签 ================= */
@@ -277,11 +279,12 @@ async function rotateKey(){
     realKey = d.api_key;
     ++keyAttempt;
     KEY = d.api_key;
-    localStorage.setItem(KEY_STORE, KEY);
+    const saved = _lsSet(KEY_STORE, KEY);
     $('key').value = KEY;
     keyShown = true; renderKey();
+    fillExtFields($('inBase').value);
     $('cmdText').textContent = buildCmd($('inBase').value);
-    toast('已生成新 Key 并立即生效，本页已自动更新', 'ok');
+    toast(saved ? '已生成新 Key 并立即生效，本页已自动更新' : '已生成新 Key 并立即生效（浏览器本地存储不可用，请手动复制保存）', saved ? 'ok' : 'warn');
   }catch(e){ toast('生成失败：' + e.message, 'bad'); }
 }
 

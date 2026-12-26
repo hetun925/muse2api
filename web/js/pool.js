@@ -35,9 +35,10 @@ function quotaBadge(a){
 }
 
 async function queryQuota(aid, btn){
+  const origHtml = btn ? btn.innerHTML : '';
   if (btn){ btn.disabled = true; btn.textContent = '查询中…'; }
   try{
-    const q = await api(`/admin/accounts/${aid}/quota`, {method:'POST'});
+    const q = await api(`/admin/accounts/${encodeURIComponent(aid)}/quota`, {method:'POST'});
     if (q.found){
       const extra = q.extra_left ? `，额外剩 ${q.extra_left}` : '';
       toast(`额度：${q.plan || '?'}，周用量已用 ${q.weekly_used_pct ?? '?'}%${extra}`, 'ok');
@@ -47,7 +48,7 @@ async function queryQuota(aid, btn){
     loadPool();
   }catch(e){
     toast('额度查询失败：' + e.message, 'bad');
-    if (btn){ btn.disabled = false; btn.textContent = '额度'; }
+    if (btn){ btn.disabled = false; btn.innerHTML = origHtml; }
   }
 }
 
@@ -112,11 +113,14 @@ async function loadPool(){
                                       a.expires_at - now < 12 * 3600);
     const bar = $('expWarn');
     if (soon.length){
-      const dead = soon.filter(a => a.expires_at <= now).length;
-      const names = soon.slice(0, 4).map(a => esc(a.label)).join('、') +
-                    (soon.length > 4 ? ` 等 ${soon.length} 个` : '');
+      const deadList = soon.filter(a => a.expires_at <= now);
+      const expiringList = soon.filter(a => a.expires_at > now);
+      const dead = deadList.length;
+      const fmtNames = list => list.slice(0, 4).map(a => esc(a.label)).join('、') +
+                               (list.length > 4 ? ` 等 ${list.length} 个` : '');
+      const names = fmtNames(expiringList.length ? expiringList : soon);
       $('expWarnText').innerHTML = dead
-        ? `⚠️ <b>${dead} 个账号已过期</b>，${soon.length - dead ? `另有 ${soon.length - dead} 个即将过期（${names}）` : names}。` +
+        ? `⚠️ <b>${dead} 个账号已过期</b>，${expiringList.length ? `另有 ${expiringList.length} 个即将过期（${names}）` : fmtNames(deadList)}。` +
           `过期的账号无法生成，请重新登录一次（约 30 秒）。`
         : `⏳ <b>${names}</b> 的有效期不足 12 小时。muse.ai 的会话约 2 天到期且不会因使用而延长，` +
           `建议现在重新登录一次，避免生成时突然失败。`;
@@ -242,7 +246,11 @@ async function addAccount(fromManual){
   const raw = ckEl.value.trim();
   if (!raw) return toast('请先粘贴 Cookie', 'warn');
   const lines = raw.split('\n').map(s => s.trim()).filter(Boolean);
-  const body = (lines.length > 1) ? {batch: raw} : {label: label, cookie_header: raw};
+  const looksJsonObj = raw.startsWith('{') || raw.startsWith('[');
+  const singleBatch = lines.length === 1 && /^[^=|]+\|.+/.test(lines[0]);
+  const body = (!looksJsonObj && (lines.length > 1 || singleBatch))
+    ? {batch: raw}
+    : {label: label, cookie_header: raw};
   try{
     const r = await api('/admin/accounts', {method:'POST', body: JSON.stringify(body)});
     if (r.warning) toast(r.warning, 'warn');
@@ -259,7 +267,7 @@ async function addAccount(fromManual){
 async function testAcc(id){
   toast('正在真实打开 muse.ai 校验会话…');
   try{
-    const r = await api(`/admin/accounts/${id}/test`, {method:'POST'});
+    const r = await api(`/admin/accounts/${encodeURIComponent(id)}/test`, {method:'POST'});
     const quotaStatus = r.quota_error ? `；额度读取失败：${r.quota_error}` : r.quota ? `；额度已刷新：${r.quota.weekly_used_pct ?? '?'}%` : '';
     toast((r.ok ? '✓ ' : '✗ ') + r.message + quotaStatus, r.ok && !r.quota_error ? 'ok' : 'warn');
     loadPool();
@@ -376,7 +384,7 @@ $('proxyTest').addEventListener('click', testProxy);
 async function keepaliveOne(id){
   toast('正在为该账号执行会话静默续期…');
   try{
-    const r = await api(`/admin/accounts/${id}/keepalive`, {method:'POST'});
+    const r = await api(`/admin/accounts/${encodeURIComponent(id)}/keepalive`, {method:'POST'});
     toast(r.ok ? `✓ 账号保活成功，新到期时间已更新` : `✗ 保活失败: ${r.error||'未知错误'}`, r.ok ? 'ok' : 'bad');
     loadPool();
   }catch(e){ toast('保活失败：' + e.message, 'bad'); }
@@ -402,7 +410,7 @@ async function keepaliveAll(){
 
 async function toggleAcc(id, enabled){
   try{
-    await api(`/admin/accounts/${id}`, {method:'PATCH', body: JSON.stringify({enabled})});
+    await api(`/admin/accounts/${encodeURIComponent(id)}`, {method:'PATCH', body: JSON.stringify({enabled})});
     toast(enabled ? '已启用' : '已禁用', 'ok'); loadPool();
   }catch(e){ toast('操作失败：' + e.message, 'bad'); }
 }
@@ -411,7 +419,7 @@ async function renameAcc(id, old){
   const label = prompt('新的账号标签：', old);
   if (label === null || !label.trim()) return;
   try{
-    await api(`/admin/accounts/${id}`, {method:'PATCH', body: JSON.stringify({label: label.trim()})});
+    await api(`/admin/accounts/${encodeURIComponent(id)}`, {method:'PATCH', body: JSON.stringify({label: label.trim()})});
     toast('标签已更新', 'ok'); loadPool();
   }catch(e){ toast('改名失败：' + e.message, 'bad'); }
 }
@@ -420,7 +428,7 @@ async function updateCookies(id){
   const v = prompt('粘贴该账号最新的 Cookie 字符串：');
   if (!v || !v.trim()) return;
   try{
-    const r = await api(`/admin/accounts/${id}/cookies`, {method:'POST', body: JSON.stringify({cookie_header: v.trim()})});
+    const r = await api(`/admin/accounts/${encodeURIComponent(id)}/cookies`, {method:'POST', body: JSON.stringify({cookie_header: v.trim()})});
     toast(`Cookie 已更新（${r.cookie_count} 条）`, 'ok'); loadPool();
   }catch(e){ toast('更新失败：' + e.message, 'bad'); }
 }
@@ -428,7 +436,7 @@ async function updateCookies(id){
 async function delAcc(id, label){
   if (!confirm(`确定删除账号「${label}」？此操作不可撤销。`)) return;
   try{
-    await api(`/admin/accounts/${id}`, {method:'DELETE'});
+    await api(`/admin/accounts/${encodeURIComponent(id)}`, {method:'DELETE'});
     toast('已删除', 'ok'); loadPool();
   }catch(e){ toast('删除失败：' + e.message, 'bad'); }
 }

@@ -63,6 +63,9 @@ function Get-Cfg {
 $Port      = [int](Get-Cfg 'MUSE2API_PORT' 18610)
 $CdpPort   = [int](Get-Cfg 'MUSE2API_CDP_PORT' 19210)
 $ListenIp  = [string](Get-Cfg 'MUSE2API_HOST' '127.0.0.1')
+if ($ListenIp -notmatch '^[A-Za-z0-9.\-:]+$') {
+    throw "Invalid MUSE2API_HOST value: $ListenIp"
+}
 $ApiKey    = [string](Get-Cfg 'MUSE2API_KEY' '')
 $ProfileRootRaw = [string](Get-Cfg 'MUSE2API_PROFILE_ROOT' (Join-Path $env:USERPROFILE 'muse2api-profiles'))
 $ProfileDir = [System.IO.Path]::GetFullPath((Join-Path $ProfileRootRaw 'generate'))
@@ -71,11 +74,11 @@ $VenvScripts = [System.IO.Path]::GetFullPath((Join-Path $Root 'venv\Scripts'))
 $PyExe       = Join-Path $VenvScripts 'python.exe'
 $PywExe      = Join-Path $VenvScripts 'pythonw.exe'
 $BaseUrl     = "http://127.0.0.1:$Port"
-$PortPattern = '--port[\s"]+' + $Port + '(\s|"|$)'
+$PortPattern = '--port[\s"=]+' + $Port + '(\s|"|$)'
 
 function Get-PanelUrl {
     $url = "$BaseUrl/admin"
-    if ($ApiKey) { $url = "${url}?key=$ApiKey" }
+    if ($ApiKey) { $url = "${url}?key=$([System.Uri]::EscapeDataString($ApiKey))" }
     return $url
 }
 
@@ -105,7 +108,8 @@ function Get-PortOwner {
 function Test-InterpreterInThisVenv {
     param([string]$Path)
     if (-not $Path) { return $false }
-    if (-not $Path.StartsWith($VenvScripts, [System.StringComparison]::OrdinalIgnoreCase)) { return $false }
+    $prefix = $VenvScripts.TrimEnd('\') + '\'
+    if (-not $Path.StartsWith($prefix, [System.StringComparison]::OrdinalIgnoreCase)) { return $false }
     return [bool]($Path -match '\\(python|pythonw)\.exe$')
 }
 
@@ -173,9 +177,10 @@ function Test-BrowserBelongsToThisInstance {
     param([string]$CommandLine)
     if (-not $CommandLine) { return $false }
     $normalized = $CommandLine.Replace('/', '\')
-    if ($normalized.IndexOf($ProfileDir, [System.StringComparison]::OrdinalIgnoreCase) -lt 0) { return $false }
+    $profEsc = [regex]::Escape($ProfileDir.TrimEnd('\'))
+    if ($normalized -notmatch ("(?i)--user-data-dir=(?:`"$profEsc`"?|$profEsc)(?:\s|`"$|$)")) { return $false }
     $cdpArg = '--remote-debugging-port=' + $CdpPort
-    if ($normalized.IndexOf($cdpArg, [System.StringComparison]::OrdinalIgnoreCase) -lt 0) { return $false }
+    if ($normalized -notmatch ("(?i)" + [regex]::Escape($cdpArg) + "(?:\s|`"$|$)")) { return $false }
     return $true
 }
 
@@ -199,6 +204,7 @@ function Clear-Orphans {
                         (Test-InterpreterInThisVenv -Path $_.ExecutablePath) -and
                         $_.CommandLine -and
                         $_.CommandLine.IndexOf('uvicorn', [System.StringComparison]::OrdinalIgnoreCase) -ge 0 -and
+                        $_.CommandLine.IndexOf('app:app', [System.StringComparison]::OrdinalIgnoreCase) -ge 0 -and
                         $_.CommandLine -match $PortPattern
                     })) {
         Stop-Process -Id $s.ProcessId -Force -ErrorAction SilentlyContinue
@@ -264,7 +270,12 @@ function Start-Service {
     if (-not (Test-Path -LiteralPath $interpreter)) { $interpreter = $PyExe }
 
     Write-Host ("Starting muse2api on port {0} ..." -f $Port)
-    $inner = '""{0}" -m uvicorn app:app --host {1} --port {2} >> "{3}" 2>&1"' -f `
+    $parsedIp = $null
+    if ($ListenIp -ne 'localhost' -and -not [System.Net.IPAddress]::TryParse($ListenIp, [ref]$parsedIp) -and $ListenIp -notmatch '^[A-Za-z0-9.\-]+$') {
+        Write-Host ("  [X] Refusing unsafe MUSE2API_HOST value: {0}" -f $ListenIp)
+        return 2
+    }
+    $inner = '""{0}" -m uvicorn app:app --host "{1}" --port {2} >> "{3}" 2>&1"' -f `
              $interpreter, $ListenIp, $Port, $LogFile
     Start-Process -FilePath (Join-Path $env:SystemRoot 'System32\cmd.exe') `
                   -ArgumentList ('/c ' + $inner) `
@@ -379,7 +390,7 @@ function Open-Panel {
 
 function Open-Log {
     if (-not (Test-Path -LiteralPath $LogFile)) { New-Item -ItemType File -Path $LogFile | Out-Null }
-    Start-Process -FilePath (Join-Path $env:SystemRoot 'System32\notepad.exe') -ArgumentList $LogFile | Out-Null
+    Start-Process -FilePath (Join-Path $env:SystemRoot 'System32\notepad.exe') -ArgumentList ('"' + $LogFile + '"') | Out-Null
     return 0
 }
 

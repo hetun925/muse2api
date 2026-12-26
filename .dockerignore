@@ -8,9 +8,15 @@ __pycache__
 *.pyc
 *.pyo
 *.log
+*.key
+*.pem
+*.bak*
 *.tar
 *.tar.gz
 *.zip
+chrome-profile
+muse2api-profiles
+.test-tmp
 data
 tests
 WORKLOG.md

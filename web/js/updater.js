@@ -21,15 +21,21 @@ function dismissUpdateBanner(){
   if (_lastRepoStatus?.local_version) $('repoTopTxt').textContent = 'v' + _lastRepoStatus.local_version;
 }
 
+let _statusInFlight = false;
+let _repoInFlight = false;
+
 async function loadRepoStatus(force){
+  if (_repoInFlight && !force) return;
+  _repoInFlight = true;
   try{
     let s = await api('/admin/update/check' + (force ? '?force=true' : ''));
     _lastRepoStatus = s;
+    const repoUrl = /^https?:\/\//i.test(s.repo_url || '') ? String(s.repo_url) : '';
     for (const id of ['repoHomeLink','repoPanelLink','repoFooterLink']) {
-      const link=$(id); if(link && /^https?:\/\//i.test(s.repo_url || '')){link.href=s.repo_url;link.title=s.repo_url;}
+      const link=$(id); if(link && repoUrl){link.href=repoUrl;link.title=repoUrl;}
     }
-    if($('repoPanelLink')) $('repoPanelLink').textContent=s.repo_url.replace('https://github.com/','')+' ↗';
-    if($('repoCommitsLink') && /^https?:\/\//i.test(s.repo_url || '')) $('repoCommitsLink').href=s.repo_url+'/commits/'+encodeURIComponent(s.repo_ref||'main');
+    if($('repoPanelLink')) $('repoPanelLink').textContent=(repoUrl ? repoUrl.replace('https://github.com/','') : 'repository')+' ↗';
+    if($('repoCommitsLink') && repoUrl) $('repoCommitsLink').href=repoUrl+'/commits/'+encodeURIComponent(s.repo_ref||'main');
     const badge = $('repoBadge');
     const topBtn = $('btnRepoTop');
     const desc = $('repoStatusDesc');
@@ -58,7 +64,7 @@ async function loadRepoStatus(force){
       : ((bannerHighlights || [])[0] || s.remote_msg || state);
     banner.classList.toggle('show', !!notify && !!s.remote_sha);
     desc.innerHTML = `${LANG === 'en' ? 'Installed version: ' : '当前已部署版本：'}<code>${esc(lVer)}</code>（Commit: <code>${esc(s.local_sha || '—')}</code>） · ` +
-      `${LANG === 'en' ? 'Update source: ' : '更新来源：'}<a href="${esc(s.repo_url)}" target="_blank">${esc(s.repo_url)}</a> / <code>${esc(s.repo_ref || 'main')}</code><br>` +
+      `${LANG === 'en' ? 'Update source: ' : '更新来源：'}<a href="${esc(repoUrl || '#')}" target="_blank" rel="noopener noreferrer">${esc(repoUrl || '—')}</a> / <code>${esc(s.repo_ref || 'main')}</code><br>` +
       `${LANG === 'en' ? 'Remote version: ' : '远端版本：'}<code>${esc(s.remote_version || '未知')}</code>（Commit: <code>${esc(s.remote_sha || '—')}</code>）` +
       (s.check_error ? `<br>${esc(s.check_error)}` : '') +
       (s.managed_deployment ? '<br>此实例通过镜像部署，更新需从上述分支构建并切换容器。' : '');
@@ -75,7 +81,7 @@ async function loadRepoStatus(force){
     if (Array.isArray(s.recent_commits) && s.recent_commits.length){
       html += `<div><b style="color:var(--text)">📜 官方仓库最近提交动态：</b><div style="margin-top:5px;display:flex;flex-direction:column;gap:4px">` +
         s.recent_commits.slice(0, 5).map(c => {
-          const safeUrl = /^https?:\/\//i.test(c.url || '') ? c.url : (s.repo_url || '#');
+          const safeUrl = /^https?:\/\//i.test(c.url || '') ? c.url : (repoUrl || '#');
           return `<div style="display:flex;gap:8px;align-items:center"><a href="${esc(safeUrl)}" target="_blank" rel="noopener noreferrer" class="mono" style="color:var(--accent)">[${esc(c.sha)}]</a><span>${esc(c.message)}</span><span class="mono" style="margin-left:auto">${esc((c.date||'').replace('T',' ').replace('Z',''))}</span></div>`;
         }
         ).join('') + `</div></div>`;
@@ -84,6 +90,8 @@ async function loadRepoStatus(force){
     if (force) toast(state, sameRelease ? '' : s.up_to_date === true ? 'ok' : 'warn');
   }catch(e){
     if ($('repoBadge')) { $('repoBadge').className = 'badge mute'; $('repoBadge').textContent = '待鉴权'; }
+  }finally{
+    _repoInFlight = false;
   }
 }
 
@@ -120,7 +128,7 @@ async function upgradeNow(){
 
 let generationQueueLoaded = false;
 function renderGenerationQueue(settings, config) {
-  if (!settings) return;
+  if (!settings || !config) return;
   if (!generationQueueLoaded) { $('generationQueueTimeout').value = settings.queue_timeout; generationQueueLoaded = true; }
   $('generationQueueSummary').textContent = LANG === 'en'
     ? `Execution budget: video ${config.video_timeout}s · image ${config.image_timeout}s`
@@ -143,6 +151,8 @@ function taskDuration(task) {
 
 /* ================= 总览刷新 ================= */
 async function loadStatus(){
+  if (_statusInFlight) return;
+  _statusInFlight = true;
   try{
     const d = await api('/admin/status');
     renderGenerationQueue(d.generation_queue, d.config);
@@ -158,8 +168,10 @@ async function loadStatus(){
       $('pSvc').innerHTML = '<span class="led"></span>服务 <b>待登录</b>';
     } else {
       $('pSvc').className = 'pill off';
-      $('pSvc').innerHTML = '<span class="led"></span>服务 <b>' + esc(e.message).slice(0,28) + '</b>';
+      $('pSvc').innerHTML = '<span class="led"></span>服务 <b>' + esc(String(e.message).slice(0,28)) + '</b>';
     }
+  }finally{
+    _statusInFlight = false;
   }
 }
 
@@ -167,9 +179,11 @@ function refreshAll(){ loadStatus(); loadPool(); loadApikey(); loadRepoStatus(fa
 
 refreshAll();
 setInterval(() => {
+  if (document.hidden || authOK === false) return;
   loadStatus(); loadPool();
   if ($('tab-tasks').classList.contains('active')) loadTasks();
 }, 8000);
 setInterval(() => {
+  if (document.hidden || authOK === false) return;
   loadRepoStatus(false);
 }, 60000);
