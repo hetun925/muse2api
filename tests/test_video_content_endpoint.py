@@ -59,6 +59,8 @@ with tempfile.TemporaryDirectory() as media:
         "store": Store(), "CFG": CFG, "os": os,
         "Depends": Depends, "HTTPException": HTTPException, "FileResponse": FileResponse,
         "auth": lambda: True,
+        "api_auth": lambda: True,
+        "api_auth_readonly": lambda: True,
     }
     exec(compile(module, "app.py:get_video_content", "exec"), namespace)
     handler = namespace["get_video_content"]

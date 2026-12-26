@@ -144,6 +144,12 @@ function fmtTime(ts){
   const p = n => String(n).padStart(2,'0');
   return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
 }
+function fmtDateLocal(ts){
+  if (!ts) return '';
+  const d = new Date(ts * 1000);
+  const p = n => String(n).padStart(2,'0');
+  return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}`;
+}
 function safeUrl(u){
   const s = String(u == null ? '' : u).trim();
   if ((s.startsWith('/') && !s.startsWith('//')) || /^https?:\/\//i.test(s)) return s;
@@ -326,6 +332,7 @@ async function loadApiKeys(){
     _apiKeyModels = d.models || [];
     if ($('apiKeyCount')) $('apiKeyCount').textContent = _apiKeys.length;
     renderApiKeys();
+    if (typeof renderPlaygroundKeySelect === 'function') renderPlaygroundKeySelect();
   }catch(e){
     body.innerHTML = `<tr><td colspan="7" class="empty">加载失败：${esc(e.message)}</td></tr>`;
   }
@@ -354,7 +361,7 @@ function renderApiKeys(){
     if (k.rpm_limit > 0) limits.push(`${k.rpm_limit} RPM`);
     if (k.daily_limit > 0) limits.push(`今日 ${k.daily_count || 0}/${k.daily_limit}`);
     if (k.expires_at) {
-      const expDay = new Date(k.expires_at * 1000).toISOString().slice(0, 10);
+      const expDay = fmtDateLocal(k.expires_at);
       limits.push(k.expired ? `已过期 ${expDay}` : `至 ${expDay}`);
     }
     const limitsHtml = limits.length
@@ -420,7 +427,7 @@ function openApiKeyDialog(kid){
   if ($('akDaily')) $('akDaily').value = item ? String(item.daily_limit || 0) : '0';
   if ($('akExpires')) {
     $('akExpires').value = (item && item.expires_at)
-      ? new Date(item.expires_at * 1000).toISOString().slice(0, 10)
+      ? fmtDateLocal(item.expires_at)
       : '';
   }
   $('akError').textContent = '';

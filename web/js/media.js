@@ -28,20 +28,29 @@ $('mediaDialog').addEventListener('click', e => {
 });
 
 function openMediaPreview(name){
-  const media = _allMedia.find(m => m.name === name && m.kind === 'video');
+  const media = _allMedia.find(m => m.name === name);
   if (!media) return;
   releaseMediaPlayer();
   $('mediaPreviewTitle').textContent = name;
-  const video = document.createElement('video');
-  video.controls = true;
-  video.playsInline = true;
-  video.preload = 'none';
-  // The original video URL is assigned only after an explicit click.
-  video.src = safeUrl(media.url);
-  _previewingMediaName = name;
-  $('mediaPlayer').appendChild(video);
-  if (!$('mediaDialog').open) $('mediaDialog').showModal();
-  video.play().catch(() => {}); // Controls remain available if autoplay is blocked.
+  if (media.kind === 'video') {
+    const video = document.createElement('video');
+    video.controls = true;
+    video.playsInline = true;
+    video.preload = 'none';
+    // The original video URL is assigned only after an explicit click.
+    video.src = safeUrl(media.url);
+    $('mediaPlayer').appendChild(video);
+    _previewingMediaName = name;
+    if (!$('mediaDialog').open) $('mediaDialog').showModal();
+    video.play().catch(() => {}); // Controls remain available if autoplay is blocked.
+  } else {
+    const img = document.createElement('img');
+    img.src = safeUrl(media.url);
+    img.alt = name;
+    $('mediaPlayer').appendChild(img);
+    _previewingMediaName = name;
+    if (!$('mediaDialog').open) $('mediaDialog').showModal();
+  }
 }
 
 $('mediaGrid').addEventListener('click', e => {
@@ -52,16 +61,22 @@ $('mediaGrid').addEventListener('click', e => {
     delSingleMedia(delBtn.dataset.delMedia || '');
     return;
   }
-  const trigger = e.target.closest('[data-play-video]');
+  const trigger = e.target.closest('[data-play-video],[data-preview-image]');
   if (!trigger || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
   e.preventDefault();
   openMediaPreview(trigger.closest('.tile').dataset.name);
 });
 
 function getFilteredMedia(){
-  if (!_mediaKind) return _allMedia;
-  return _allMedia.filter(m => m.kind === _mediaKind);
+  const q = ($('mediaSearch')?.value || '').trim().toLowerCase();
+  return _allMedia.filter(m => {
+    if (_mediaKind && m.kind !== _mediaKind) return false;
+    if (q && !String(m.name || '').toLowerCase().includes(q)) return false;
+    return true;
+  });
 }
+
+function onMediaSearchChange(){ _mediaPage = 1; renderMedia(); }
 
 function updateMediaSelectionUI(){
   const count = _selectedMedia.size;
@@ -142,8 +157,9 @@ function renderMedia(){
   const start = (_mediaPage - 1) * _mediaPageSize;
   const slice = list.slice(start, start + _mediaPageSize);
 
+  const hasMediaFilter = !!(_mediaKind || ($('mediaSearch')?.value || '').trim());
   if ($('mediaPagerInfo')){
-    $('mediaPagerInfo').textContent = _mediaKind
+    $('mediaPagerInfo').textContent = hasMediaFilter
       ? (LANG === 'en' ? `Showing ${total} of ${_allMedia.length} files` : `筛选出 ${total} / ${_allMedia.length} 个文件`)
       : (LANG === 'en' ? `${total} files total` : `共 ${total} 个文件`);
   }
@@ -188,7 +204,7 @@ function renderMedia(){
             ${m.thumbnail_url ? `<img src="${esc(safeUrl(m.thumbnail_url))}" loading="lazy" decoding="async" alt="" onerror="this.hidden=true">` : ''}
             <span class="play-icon" aria-hidden="true">▶</span>
           </button>`
-        : `<div class="thumb"><img src="${esc(safeUrl(m.url))}" loading="lazy" alt=""></div>`}
+        : `<button type="button" class="thumb" data-preview-image aria-label="预览图片" title="点击查看大图"><img src="${esc(safeUrl(m.url))}" loading="lazy" alt=""></button>`}
       <div class="meta">
         <div class="nm" title="${esc(m.name)}">${esc(m.name)}</div>
         <div style="margin-top:3px">${fmtBytes(m.bytes)} · ${fmtTime(m.mtime)}</div>

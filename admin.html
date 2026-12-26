@@ -496,6 +496,8 @@
   .media-dialog button.btn{background:rgba(255,255,255,.04);border:1px solid var(--line2);color:var(--text);padding:6px 12px;font-size:12.5px;box-shadow:none}
   .media-dialog button.btn:hover{background:rgba(255,255,255,.1);border-color:#42567d}
   .media-dialog video{display:block;width:100%;max-height:75dvh;background:#000;border-radius:8px}
+  .media-dialog img{display:block;max-width:100%;max-height:75dvh;margin:0 auto;object-fit:contain;border-radius:8px;background:#000}
+  .tile button.thumb{cursor:pointer}
   .tile .meta{padding:10px 11px;font-size:11.5px;color:var(--muted)}
   .tile .meta .nm{font-family:ui-monospace,monospace;color:var(--text);font-size:11px;word-break:break-all}
   .tile .meta .ac{display:flex;gap:6px;margin-top:9px;align-items:center}
@@ -1242,6 +1244,10 @@
             <button type="button" class="seg-btn" data-mkind="video" onclick="setMediaKind('video')">视频</button>
             <button type="button" class="seg-btn" data-mkind="image" onclick="setMediaKind('image')">图片</button>
           </div>
+          <div class="search-box" style="min-width:180px;max-width:240px">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+            <input type="text" id="mediaSearch" placeholder="搜索文件名…" oninput="onMediaSearchChange()">
+          </div>
         </div>
         <div class="card-bar-right">
           <button class="ghost mini icon-btn" onclick="loadMedia()" title="刷新" aria-label="刷新">
@@ -1275,6 +1281,14 @@
 
   <!-- ==================== 接口测试 ==================== -->
   <section class="tab" id="tab-play">
+    <div class="card" style="padding:14px 18px;display:flex;align-items:center;gap:12px;flex-wrap:wrap">
+      <label for="playApiKey" style="margin:0;white-space:nowrap;font-weight:600">测试使用的 API Key</label>
+      <select id="playApiKey" style="max-width:340px;flex:1;min-width:200px">
+        <option value="">当前管理员主密钥</option>
+      </select>
+      <span class="hint" style="margin:0">可切换为子 API Key，直接验证其模型/账号范围与配额是否生效。</span>
+    </div>
+
     <div class="card">
       <h3>在线流式对话测试 <span class="tag">POST /v1/chat/completions</span></h3>
       <div class="hint">实时验证 SSE 流式对话输出、首字延迟（TTFT）与总耗时。</div>
@@ -1295,8 +1309,10 @@
       <div class="row">
         <div style="flex:3"><label>提示词</label>
           <input type="text" id="imgPrompt" value="一只戴宇航头盔的柴犬，赛博朋克风格，霓虹灯背景"></div>
+        <div style="max-width:170px"><label for="imgModel">模型</label>
+          <select id="imgModel"><option value="muse-image">muse-image</option><option value="muse-image-2.0">muse-image-2.0</option></select></div>
         <div style="max-width:140px"><label>比例</label>
-          <select id="imgSize"><option>1:1</option><option>16:9</option><option>9:16</option><option>4:3</option><option>3:4</option></select></div>
+          <select id="imgSize"><option>1:1</option><option>16:9</option><option>9:16</option><option>4:3</option><option>3:4</option><option>3:2</option><option>2:3</option></select></div>
       </div>
       <div style="margin-top:12px"><button class="primary-lg" id="imgBtn" onclick="runImage()">开始生成图片</button></div>
       <div class="result" id="imgRes"></div>
@@ -1308,10 +1324,12 @@
       <div class="row">
         <div style="flex:3"><label>提示词</label>
           <input type="text" id="vidPrompt" value="一只橙色小猫在草地上慢慢走动，阳光明媚"></div>
+        <div style="max-width:170px"><label for="vidModel">模型</label>
+          <select id="vidModel"><option value="muse-video">muse-video</option><option value="muse-video-2.0">muse-video-2.0</option></select></div>
         <div style="max-width:110px"><label>时长(秒)</label>
-          <input type="number" id="vidDur" value="5" min="1" max="30"></div>
+          <input type="number" id="vidDur" value="5" min="4" max="30"></div>
         <div style="max-width:140px"><label>比例</label>
-          <select id="vidSize"><option>16:9</option><option>9:16</option><option>1:1</option></select></div>
+          <select id="vidSize"><option>16:9</option><option>9:16</option><option>1:1</option><option>4:3</option><option>3:4</option><option>21:9</option></select></div>
       </div>
       <div style="margin-top:12px"><button class="primary-lg" id="vidBtn" onclick="runVideo()">开始生成视频</button></div>
       <div class="result" id="vidRes"></div>
@@ -2521,6 +2539,12 @@ function fmtTime(ts){
   const p = n => String(n).padStart(2,'0');
   return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
 }
+function fmtDateLocal(ts){
+  if (!ts) return '';
+  const d = new Date(ts * 1000);
+  const p = n => String(n).padStart(2,'0');
+  return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}`;
+}
 function safeUrl(u){
   const s = String(u == null ? '' : u).trim();
   if ((s.startsWith('/') && !s.startsWith('//')) || /^https?:\/\//i.test(s)) return s;
@@ -2703,6 +2727,7 @@ async function loadApiKeys(){
     _apiKeyModels = d.models || [];
     if ($('apiKeyCount')) $('apiKeyCount').textContent = _apiKeys.length;
     renderApiKeys();
+    if (typeof renderPlaygroundKeySelect === 'function') renderPlaygroundKeySelect();
   }catch(e){
     body.innerHTML = `<tr><td colspan="7" class="empty">加载失败：${esc(e.message)}</td></tr>`;
   }
@@ -2731,7 +2756,7 @@ function renderApiKeys(){
     if (k.rpm_limit > 0) limits.push(`${k.rpm_limit} RPM`);
     if (k.daily_limit > 0) limits.push(`今日 ${k.daily_count || 0}/${k.daily_limit}`);
     if (k.expires_at) {
-      const expDay = new Date(k.expires_at * 1000).toISOString().slice(0, 10);
+      const expDay = fmtDateLocal(k.expires_at);
       limits.push(k.expired ? `已过期 ${expDay}` : `至 ${expDay}`);
     }
     const limitsHtml = limits.length
@@ -2797,7 +2822,7 @@ function openApiKeyDialog(kid){
   if ($('akDaily')) $('akDaily').value = item ? String(item.daily_limit || 0) : '0';
   if ($('akExpires')) {
     $('akExpires').value = (item && item.expires_at)
-      ? new Date(item.expires_at * 1000).toISOString().slice(0, 10)
+      ? fmtDateLocal(item.expires_at)
       : '';
   }
   $('akError').textContent = '';
@@ -3441,7 +3466,10 @@ function getFilteredTasks(){
     if (fromTs && (item.created_at || 0) < fromTs) return false;
     if (toTs && (item.created_at || 0) > toTs) return false;
     if (q){
-      const hay = `${item.id || ''} ${item.prompt || ''} ${item.account || ''} ${item.error || ''}`.toLowerCase();
+      const accountLabel = accounts.find(a => a.id === item.account)?.label || '';
+      const akName = (item.api_key_id && typeof _apiKeys !== 'undefined' && Array.isArray(_apiKeys))
+        ? (_apiKeys.find(k => k.id === item.api_key_id)?.name || '') : '';
+      const hay = `${item.id || ''} ${item.prompt || ''} ${item.account || ''} ${accountLabel} ${item.api_key_id || ''} ${akName} ${item.error || ''}`.toLowerCase();
       if (!hay.includes(q)) return false;
     }
     return true;
@@ -3616,20 +3644,29 @@ $('mediaDialog').addEventListener('click', e => {
 });
 
 function openMediaPreview(name){
-  const media = _allMedia.find(m => m.name === name && m.kind === 'video');
+  const media = _allMedia.find(m => m.name === name);
   if (!media) return;
   releaseMediaPlayer();
   $('mediaPreviewTitle').textContent = name;
-  const video = document.createElement('video');
-  video.controls = true;
-  video.playsInline = true;
-  video.preload = 'none';
-  // The original video URL is assigned only after an explicit click.
-  video.src = safeUrl(media.url);
-  _previewingMediaName = name;
-  $('mediaPlayer').appendChild(video);
-  if (!$('mediaDialog').open) $('mediaDialog').showModal();
-  video.play().catch(() => {}); // Controls remain available if autoplay is blocked.
+  if (media.kind === 'video') {
+    const video = document.createElement('video');
+    video.controls = true;
+    video.playsInline = true;
+    video.preload = 'none';
+    // The original video URL is assigned only after an explicit click.
+    video.src = safeUrl(media.url);
+    $('mediaPlayer').appendChild(video);
+    _previewingMediaName = name;
+    if (!$('mediaDialog').open) $('mediaDialog').showModal();
+    video.play().catch(() => {}); // Controls remain available if autoplay is blocked.
+  } else {
+    const img = document.createElement('img');
+    img.src = safeUrl(media.url);
+    img.alt = name;
+    $('mediaPlayer').appendChild(img);
+    _previewingMediaName = name;
+    if (!$('mediaDialog').open) $('mediaDialog').showModal();
+  }
 }
 
 $('mediaGrid').addEventListener('click', e => {
@@ -3640,16 +3677,22 @@ $('mediaGrid').addEventListener('click', e => {
     delSingleMedia(delBtn.dataset.delMedia || '');
     return;
   }
-  const trigger = e.target.closest('[data-play-video]');
+  const trigger = e.target.closest('[data-play-video],[data-preview-image]');
   if (!trigger || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
   e.preventDefault();
   openMediaPreview(trigger.closest('.tile').dataset.name);
 });
 
 function getFilteredMedia(){
-  if (!_mediaKind) return _allMedia;
-  return _allMedia.filter(m => m.kind === _mediaKind);
+  const q = ($('mediaSearch')?.value || '').trim().toLowerCase();
+  return _allMedia.filter(m => {
+    if (_mediaKind && m.kind !== _mediaKind) return false;
+    if (q && !String(m.name || '').toLowerCase().includes(q)) return false;
+    return true;
+  });
 }
+
+function onMediaSearchChange(){ _mediaPage = 1; renderMedia(); }
 
 function updateMediaSelectionUI(){
   const count = _selectedMedia.size;
@@ -3730,8 +3773,9 @@ function renderMedia(){
   const start = (_mediaPage - 1) * _mediaPageSize;
   const slice = list.slice(start, start + _mediaPageSize);
 
+  const hasMediaFilter = !!(_mediaKind || ($('mediaSearch')?.value || '').trim());
   if ($('mediaPagerInfo')){
-    $('mediaPagerInfo').textContent = _mediaKind
+    $('mediaPagerInfo').textContent = hasMediaFilter
       ? (LANG === 'en' ? `Showing ${total} of ${_allMedia.length} files` : `筛选出 ${total} / ${_allMedia.length} 个文件`)
       : (LANG === 'en' ? `${total} files total` : `共 ${total} 个文件`);
   }
@@ -3776,7 +3820,7 @@ function renderMedia(){
             ${m.thumbnail_url ? `<img src="${esc(safeUrl(m.thumbnail_url))}" loading="lazy" decoding="async" alt="" onerror="this.hidden=true">` : ''}
             <span class="play-icon" aria-hidden="true">▶</span>
           </button>`
-        : `<div class="thumb"><img src="${esc(safeUrl(m.url))}" loading="lazy" alt=""></div>`}
+        : `<button type="button" class="thumb" data-preview-image aria-label="预览图片" title="点击查看大图"><img src="${esc(safeUrl(m.url))}" loading="lazy" alt=""></button>`}
       <div class="meta">
         <div class="nm" title="${esc(m.name)}">${esc(m.name)}</div>
         <div style="margin-top:3px">${fmtBytes(m.bytes)} · ${fmtTime(m.mtime)}</div>
@@ -3864,6 +3908,41 @@ async function loadMedia(){
 
 let _chatAbort = null;
 
+function renderPlaygroundKeySelect(){
+  const sel = $('playApiKey');
+  if (!sel) return;
+  const prev = sel.value;
+  const list = (typeof _apiKeys !== 'undefined' && Array.isArray(_apiKeys)) ? _apiKeys : [];
+  const opts = ['<option value="">当前管理员主密钥</option>'];
+  for (const k of list) {
+    if (!k.enabled || k.expired) continue;
+    const hint = (k.allowed_models && k.allowed_models.length) ? ` [${k.allowed_models.join(', ')}]` : '';
+    opts.push(`<option value="${esc(k.key)}">${esc(k.name)}${esc(hint)}</option>`);
+  }
+  sel.innerHTML = opts.join('');
+  if (prev && Array.from(sel.options).some(o => o.value === prev)) sel.value = prev;
+}
+
+function _playKey(){
+  const sel = $('playApiKey');
+  return (sel && sel.value) ? sel.value : KEY;
+}
+
+async function _playApi(path, opts){
+  opts = opts || {};
+  const headers = Object.assign({'Content-Type':'application/json'}, opts.headers || {});
+  const tok = _playKey();
+  if (tok) headers['Authorization'] = 'Bearer ' + tok;
+  const r = await fetch(path, Object.assign({}, opts, {headers}));
+  const txt = await r.text();
+  let data = null; try { data = JSON.parse(txt); } catch(_) {}
+  if (!r.ok) {
+    const msg = (data && (data.detail || (data.error && (data.error.message || data.error)))) || txt.slice(0, 200) || `HTTP ${r.status}`;
+    throw new Error(typeof msg === 'string' ? msg : JSON.stringify(msg));
+  }
+  return data;
+}
+
 function stopChat(){
   if (_chatAbort) { _chatAbort.abort(); _chatAbort = null; }
 }
@@ -3884,7 +3963,8 @@ async function runChat(){
   let full = '';
   try{
     const headers = {'Content-Type': 'application/json'};
-    if (KEY) headers['Authorization'] = 'Bearer ' + KEY;
+    const tok = _playKey();
+    if (tok) headers['Authorization'] = 'Bearer ' + tok;
     const res = await fetch('/v1/chat/completions', {
       method: 'POST',
       headers,
@@ -3953,8 +4033,8 @@ async function runImage(){
   box.innerHTML = '<span class="spin"></span>正在提交图片任务，生成期间会持续查询状态…';
   const t0 = Date.now();
   try{
-    let r = await api('/v1/images/tasks', {method:'POST',
-      body: JSON.stringify({prompt, size: $('imgSize').value, timeout:600})});
+    let r = await _playApi('/v1/images/tasks', {method:'POST',
+      body: JSON.stringify({model: $('imgModel')?.value || 'muse-image', prompt, size: $('imgSize').value, timeout:600})});
     const taskId = r.id;
     const deadline = Date.now() + 15 * 60 * 1000;
     let failures = 0;
@@ -3964,7 +4044,7 @@ async function runImage(){
       box.textContent = `任务 ${taskId} · ${r.status} · 已等待 ${Math.floor((Date.now()-t0)/1000)} 秒`;
       await new Promise(resolve => setTimeout(resolve, 3000));
       try {
-        r = await api('/v1/images/tasks/' + encodeURIComponent(taskId));
+        r = await _playApi('/v1/images/tasks/' + encodeURIComponent(taskId));
         failures = 0;
       } catch (e) {
         if (++failures >= 6) throw new Error('状态查询暂时失败，请在任务记录查看，勿重复提交');
@@ -3991,15 +4071,15 @@ async function runVideo(){
   box.innerHTML = '<span class="spin"></span>正在创建视频任务…';
   const t0 = Date.now();
   try{
-    const t = await api('/v1/videos', {method:'POST', body: JSON.stringify({
-      prompt, duration: parseInt($('vidDur').value) || 5, size: $('vidSize').value})});
+    const t = await _playApi('/v1/videos', {method:'POST', body: JSON.stringify({
+      model: $('vidModel')?.value || 'muse-video', prompt, duration: parseInt($('vidDur').value) || 5, size: $('vidSize').value})});
     const deadline = Date.now() + 20 * 60 * 1000;
     let failures = 0;
     while (true){
       if (Date.now() >= deadline) throw new Error('等待超过 20 分钟，请在任务记录查看结果，勿重复提交');
       let s;
       try{
-        s = await api('/v1/videos/' + encodeURIComponent(t.id));
+        s = await _playApi('/v1/videos/' + encodeURIComponent(t.id));
         failures = 0;
       }catch(e){
         if (++failures >= 6) throw new Error('状态查询暂时失败，请在任务记录查看，勿重复提交');

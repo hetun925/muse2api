@@ -135,9 +135,9 @@ CFG.ensure_dirs()
 def _runtime_app_version() -> str:
     try:
         with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "version.json"), encoding="utf-8") as handle:
-            return str(json.load(handle).get("version") or "1.6.27")
+            return str(json.load(handle).get("version") or "1.6.28")
     except Exception:
-        return "1.6.27"
+        return "1.6.28"
 
 
 _SERVER_STARTED_AT = time.time()
@@ -597,9 +597,10 @@ def _check_apikey_rpm(kid: str, rpm_limit: int) -> None:
         _API_KEY_RPM_BUCKETS[kid] = hits
 
 
-def api_auth(authorization: str | None = Header(default=None),
-             x_api_key: str | None = Header(default=None, alias="x-api-key")) -> dict:
-    """业务接口鉴权（用于 /v1/*）：支持主密钥与自定义子密钥（带账号/模型/限流/配额/过期控制）。"""
+def _authenticate_v1(authorization: str | None, x_api_key: str | None, *,
+                     consume_quota: bool = True) -> dict:
+    """业务接口鉴权（用于 /v1/*）：支持主密钥与自定义子密钥。
+    consume_quota=False 用于只读查询/轮询接口，不消耗 RPM/每日配额或调用计数。"""
     token = _extract_token(authorization, x_api_key)
     if not CFG.api_key and not token:
         return _master_principal()
@@ -613,11 +614,12 @@ def api_auth(authorization: str | None = Header(default=None),
             exp_ts = sub.get("expires_at")
             if exp_ts and int(time.time()) >= int(exp_ts):
                 raise HTTPException(403, "该 API Key 已过期")
-            rpm_limit = int(sub.get("rpm_limit") or 0)
-            _check_apikey_rpm(sub["id"], rpm_limit)
-            allowed_daily, daily_limit = store.touch_api_key(sub["id"])
-            if not allowed_daily:
-                raise HTTPException(429, f"当前 API Key 今日调用次数已达上限 ({daily_limit}/天)")
+            if consume_quota:
+                rpm_limit = int(sub.get("rpm_limit") or 0)
+                _check_apikey_rpm(sub["id"], rpm_limit)
+                allowed_daily, daily_limit = store.touch_api_key(sub["id"])
+                if not allowed_daily:
+                    raise HTTPException(429, f"当前 API Key 今日调用次数已达上限 ({daily_limit}/天)")
             return {
                 "is_master": False,
                 "id": sub["id"],
@@ -628,6 +630,18 @@ def api_auth(authorization: str | None = Header(default=None),
     if not CFG.api_key:
         return _master_principal()
     raise HTTPException(401, "API key 无效或缺失 (需提供 x-api-key 或 Authorization: Bearer)")
+
+
+def api_auth(authorization: str | None = Header(default=None),
+             x_api_key: str | None = Header(default=None, alias="x-api-key")) -> dict:
+    """业务接口鉴权（用于计费/生成类 POST /v1/*）：校验并计入 RPM/每日配额。"""
+    return _authenticate_v1(authorization, x_api_key, consume_quota=True)
+
+
+def api_auth_readonly(authorization: str | None = Header(default=None),
+                      x_api_key: str | None = Header(default=None, alias="x-api-key")) -> dict:
+    """业务只读接口鉴权（模型列表、任务轮询、成片读取）：校验权限但不消耗配额。"""
+    return _authenticate_v1(authorization, x_api_key, consume_quota=False)
 
 
 def _principal_allowed_accounts(principal) -> set[str] | None:
@@ -2148,12 +2162,12 @@ def readyz():
 
 
 @app.get("/v1/models")
-def models(principal: dict = Depends(api_auth)):
+def models(principal: dict = Depends(api_auth_readonly)):
     return {"object": "list", "data": [m for m in MODELS if _model_allowed(principal, m["id"])]}
 
 
 @app.get("/v1/models/{model_id}")
-def get_model(model_id: str, principal: dict = Depends(api_auth)):
+def get_model(model_id: str, principal: dict = Depends(api_auth_readonly)):
     mid = (model_id or "").strip().lower()
     item = _MODEL_MAP.get(mid)
     if not item:
@@ -2285,7 +2299,7 @@ def create_image_task(req: ImageRequest,
 
 
 @app.get("/v1/images/tasks/{task_id}")
-def get_image_task(task_id: str, principal: dict = Depends(api_auth)):
+def get_image_task(task_id: str, principal: dict = Depends(api_auth_readonly)):
     task = store.get_task(task_id)
     if not task or task.get("kind") != "image":
         raise HTTPException(404, "image task 不存在")
@@ -2523,7 +2537,7 @@ async def create_video(req: VideoRequest, principal: dict = Depends(api_auth)):
 
 @app.get("/v1/videos/{task_id}")
 @app.get("/v1/videos/generations/{task_id}")
-def get_video(task_id: str, principal: dict = Depends(api_auth)):
+def get_video(task_id: str, principal: dict = Depends(api_auth_readonly)):
     t = store.get_task(task_id)
     if not t or (t.get("kind") and t.get("kind") != "video"):
         raise HTTPException(404, "task 不存在")
@@ -2549,7 +2563,7 @@ def get_video(task_id: str, principal: dict = Depends(api_auth)):
 
 @app.get("/v1/videos/{task_id}/content")
 @app.head("/v1/videos/{task_id}/content")
-def get_video_content(task_id: str, principal: dict = Depends(api_auth)):
+def get_video_content(task_id: str, principal: dict = Depends(api_auth_readonly)):
     """OpenAI Videos 兼容取片：把任务结果作为 video/mp4 流返回。
 
     网关（New API / One API 等）在拿不到上游直链时，会退回到

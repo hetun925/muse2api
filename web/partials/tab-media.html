@@ -22,6 +22,10 @@
             <button type="button" class="seg-btn" data-mkind="video" onclick="setMediaKind('video')">视频</button>
             <button type="button" class="seg-btn" data-mkind="image" onclick="setMediaKind('image')">图片</button>
           </div>
+          <div class="search-box" style="min-width:180px;max-width:240px">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+            <input type="text" id="mediaSearch" placeholder="搜索文件名…" oninput="onMediaSearchChange()">
+          </div>
         </div>
         <div class="card-bar-right">
           <button class="ghost mini icon-btn" onclick="loadMedia()" title="刷新" aria-label="刷新">

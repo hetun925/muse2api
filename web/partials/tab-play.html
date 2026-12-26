@@ -1,5 +1,13 @@
   <!-- ==================== 接口测试 ==================== -->
   <section class="tab" id="tab-play">
+    <div class="card" style="padding:14px 18px;display:flex;align-items:center;gap:12px;flex-wrap:wrap">
+      <label for="playApiKey" style="margin:0;white-space:nowrap;font-weight:600">测试使用的 API Key</label>
+      <select id="playApiKey" style="max-width:340px;flex:1;min-width:200px">
+        <option value="">当前管理员主密钥</option>
+      </select>
+      <span class="hint" style="margin:0">可切换为子 API Key，直接验证其模型/账号范围与配额是否生效。</span>
+    </div>
+
     <div class="card">
       <h3>在线流式对话测试 <span class="tag">POST /v1/chat/completions</span></h3>
       <div class="hint">实时验证 SSE 流式对话输出、首字延迟（TTFT）与总耗时。</div>
@@ -20,8 +28,10 @@
       <div class="row">
         <div style="flex:3"><label>提示词</label>
           <input type="text" id="imgPrompt" value="一只戴宇航头盔的柴犬，赛博朋克风格，霓虹灯背景"></div>
+        <div style="max-width:170px"><label for="imgModel">模型</label>
+          <select id="imgModel"><option value="muse-image">muse-image</option><option value="muse-image-2.0">muse-image-2.0</option></select></div>
         <div style="max-width:140px"><label>比例</label>
-          <select id="imgSize"><option>1:1</option><option>16:9</option><option>9:16</option><option>4:3</option><option>3:4</option></select></div>
+          <select id="imgSize"><option>1:1</option><option>16:9</option><option>9:16</option><option>4:3</option><option>3:4</option><option>3:2</option><option>2:3</option></select></div>
       </div>
       <div style="margin-top:12px"><button class="primary-lg" id="imgBtn" onclick="runImage()">开始生成图片</button></div>
       <div class="result" id="imgRes"></div>
@@ -33,10 +43,12 @@
       <div class="row">
         <div style="flex:3"><label>提示词</label>
           <input type="text" id="vidPrompt" value="一只橙色小猫在草地上慢慢走动，阳光明媚"></div>
+        <div style="max-width:170px"><label for="vidModel">模型</label>
+          <select id="vidModel"><option value="muse-video">muse-video</option><option value="muse-video-2.0">muse-video-2.0</option></select></div>
         <div style="max-width:110px"><label>时长(秒)</label>
-          <input type="number" id="vidDur" value="5" min="1" max="30"></div>
+          <input type="number" id="vidDur" value="5" min="4" max="30"></div>
         <div style="max-width:140px"><label>比例</label>
-          <select id="vidSize"><option>16:9</option><option>9:16</option><option>1:1</option></select></div>
+          <select id="vidSize"><option>16:9</option><option>9:16</option><option>1:1</option><option>4:3</option><option>3:4</option><option>21:9</option></select></div>
       </div>
       <div style="margin-top:12px"><button class="primary-lg" id="vidBtn" onclick="runVideo()">开始生成视频</button></div>
       <div class="result" id="vidRes"></div>

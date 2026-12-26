@@ -270,10 +270,10 @@ class HealthCheckRegressionTests(unittest.TestCase):
         self.assertTrue(data["truncated"])
         self.assertEqual(len(data["tasks"]), 1)
 
-    def test_version_json_is_1_6_27(self):
+    def test_version_json_is_1_6_28(self):
         ver = json.loads((ROOT / "version.json").read_text(encoding="utf-8"))["version"]
-        self.assertEqual(ver, "1.6.27")
-        self.assertEqual(app._runtime_app_version(), "1.6.27")
+        self.assertEqual(ver, "1.6.28")
+        self.assertEqual(app._runtime_app_version(), "1.6.28")
 
     def test_clear_all_video_cooldowns_endpoint(self):
         with tempfile.TemporaryDirectory() as td:
@@ -302,7 +302,7 @@ class HealthCheckRegressionTests(unittest.TestCase):
         ))
         self.assertEqual(status, 200)
         data = json.loads(body)
-        self.assertEqual(data["version"], "1.6.27")
+        self.assertEqual(data["version"], "1.6.28")
         self.assertIn("uptime_sec", data)
         self.assertIn("concurrency", data)
         self.assertIn("active_tasks", data)
@@ -417,6 +417,39 @@ class HealthCheckRegressionTests(unittest.TestCase):
                     with app.ACCOUNT_POOL.cond:
                         app.ACCOUNT_POOL.busy_accounts.discard(acc["id"])
             self.assertEqual(status, 409)
+
+    def test_clear_tasks_preserves_active_tasks(self):
+        with tempfile.TemporaryDirectory() as td:
+            cfg = type("Cfg", (), {
+                "accounts_file": os.path.join(td, "accounts.json"),
+                "tasks_file": os.path.join(td, "tasks.json"),
+            })()
+            st = Store(cfg)
+            t_done = st.create_task("image", "done")
+            st.update_task(t_done["id"], status="completed")
+            t_fail = st.create_task("image", "fail")
+            st.update_task(t_fail["id"], status="failed")
+            t_queue = st.create_task("video", "queued")
+            t_run = st.create_task("video", "running")
+            st.update_task(t_run["id"], status="processing")
+            removed = st.clear_tasks(keep=0)
+            self.assertEqual(removed, 2)
+            self.assertNotIn(t_done["id"], st.tasks)
+            self.assertNotIn(t_fail["id"], st.tasks)
+            self.assertIn(t_queue["id"], st.tasks)
+            self.assertIn(t_run["id"], st.tasks)
+
+    def test_round5_ui_features_present(self):
+        admin_html = (ROOT / "admin.html").read_text(encoding="utf-8")
+        for needle in (
+            "mediaSearch",
+            "data-preview-image",
+            "playApiKey",
+            "imgModel",
+            "vidModel",
+            "fmtDateLocal",
+        ):
+            self.assertIn(needle, admin_html)
 
 
 if __name__ == "__main__":

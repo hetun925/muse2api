@@ -1,5 +1,40 @@
 let _chatAbort = null;
 
+function renderPlaygroundKeySelect(){
+  const sel = $('playApiKey');
+  if (!sel) return;
+  const prev = sel.value;
+  const list = (typeof _apiKeys !== 'undefined' && Array.isArray(_apiKeys)) ? _apiKeys : [];
+  const opts = ['<option value="">当前管理员主密钥</option>'];
+  for (const k of list) {
+    if (!k.enabled || k.expired) continue;
+    const hint = (k.allowed_models && k.allowed_models.length) ? ` [${k.allowed_models.join(', ')}]` : '';
+    opts.push(`<option value="${esc(k.key)}">${esc(k.name)}${esc(hint)}</option>`);
+  }
+  sel.innerHTML = opts.join('');
+  if (prev && Array.from(sel.options).some(o => o.value === prev)) sel.value = prev;
+}
+
+function _playKey(){
+  const sel = $('playApiKey');
+  return (sel && sel.value) ? sel.value : KEY;
+}
+
+async function _playApi(path, opts){
+  opts = opts || {};
+  const headers = Object.assign({'Content-Type':'application/json'}, opts.headers || {});
+  const tok = _playKey();
+  if (tok) headers['Authorization'] = 'Bearer ' + tok;
+  const r = await fetch(path, Object.assign({}, opts, {headers}));
+  const txt = await r.text();
+  let data = null; try { data = JSON.parse(txt); } catch(_) {}
+  if (!r.ok) {
+    const msg = (data && (data.detail || (data.error && (data.error.message || data.error)))) || txt.slice(0, 200) || `HTTP ${r.status}`;
+    throw new Error(typeof msg === 'string' ? msg : JSON.stringify(msg));
+  }
+  return data;
+}
+
 function stopChat(){
   if (_chatAbort) { _chatAbort.abort(); _chatAbort = null; }
 }
@@ -20,7 +55,8 @@ async function runChat(){
   let full = '';
   try{
     const headers = {'Content-Type': 'application/json'};
-    if (KEY) headers['Authorization'] = 'Bearer ' + KEY;
+    const tok = _playKey();
+    if (tok) headers['Authorization'] = 'Bearer ' + tok;
     const res = await fetch('/v1/chat/completions', {
       method: 'POST',
       headers,
@@ -89,8 +125,8 @@ async function runImage(){
   box.innerHTML = '<span class="spin"></span>正在提交图片任务，生成期间会持续查询状态…';
   const t0 = Date.now();
   try{
-    let r = await api('/v1/images/tasks', {method:'POST',
-      body: JSON.stringify({prompt, size: $('imgSize').value, timeout:600})});
+    let r = await _playApi('/v1/images/tasks', {method:'POST',
+      body: JSON.stringify({model: $('imgModel')?.value || 'muse-image', prompt, size: $('imgSize').value, timeout:600})});
     const taskId = r.id;
     const deadline = Date.now() + 15 * 60 * 1000;
     let failures = 0;
@@ -100,7 +136,7 @@ async function runImage(){
       box.textContent = `任务 ${taskId} · ${r.status} · 已等待 ${Math.floor((Date.now()-t0)/1000)} 秒`;
       await new Promise(resolve => setTimeout(resolve, 3000));
       try {
-        r = await api('/v1/images/tasks/' + encodeURIComponent(taskId));
+        r = await _playApi('/v1/images/tasks/' + encodeURIComponent(taskId));
         failures = 0;
       } catch (e) {
         if (++failures >= 6) throw new Error('状态查询暂时失败，请在任务记录查看，勿重复提交');
@@ -127,15 +163,15 @@ async function runVideo(){
   box.innerHTML = '<span class="spin"></span>正在创建视频任务…';
   const t0 = Date.now();
   try{
-    const t = await api('/v1/videos', {method:'POST', body: JSON.stringify({
-      prompt, duration: parseInt($('vidDur').value) || 5, size: $('vidSize').value})});
+    const t = await _playApi('/v1/videos', {method:'POST', body: JSON.stringify({
+      model: $('vidModel')?.value || 'muse-video', prompt, duration: parseInt($('vidDur').value) || 5, size: $('vidSize').value})});
     const deadline = Date.now() + 20 * 60 * 1000;
     let failures = 0;
     while (true){
       if (Date.now() >= deadline) throw new Error('等待超过 20 分钟，请在任务记录查看结果，勿重复提交');
       let s;
       try{
-        s = await api('/v1/videos/' + encodeURIComponent(t.id));
+        s = await _playApi('/v1/videos/' + encodeURIComponent(t.id));
         failures = 0;
       }catch(e){
         if (++failures >= 6) throw new Error('状态查询暂时失败，请在任务记录查看，勿重复提交');

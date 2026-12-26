@@ -189,22 +189,38 @@ class ApiKeysAndModelsTests(unittest.TestCase):
         st_exp, _ = asyncio.run(_req("GET", "/v1/models", _auth("expired-key-12345")))
         self.assertEqual(st_exp, 403)
 
-        # 2. RPM limit = 2 -> 3rd call returns 429
+        # 2. Read-only endpoints (/v1/models, task polling) do NOT consume RPM/daily quotas
+        vid_task = self.store.create_task("video", "sample")
         st, body = asyncio.run(_req("POST", "/admin/apikeys", _auth("master-key-1234"), json.dumps({
-            "name": "RPM", "key": "rpm-limited-key-123", "rpm_limit": 2,
+            "name": "RPM", "key": "rpm-limited-key-123", "rpm_limit": 2, "daily_limit": 1,
         }).encode()))
         self.assertEqual(st, 200, body)
-        self.assertEqual(asyncio.run(_req("GET", "/v1/models", _auth("rpm-limited-key-123")))[0], 200)
-        self.assertEqual(asyncio.run(_req("GET", "/v1/models", _auth("rpm-limited-key-123")))[0], 200)
-        self.assertEqual(asyncio.run(_req("GET", "/v1/models", _auth("rpm-limited-key-123")))[0], 429)
+        rpm_kid = json.loads(body)["api_key"]["id"]
+        for _ in range(4):
+            self.assertEqual(asyncio.run(_req("GET", "/v1/models", _auth("rpm-limited-key-123")))[0], 200)
+            self.assertEqual(asyncio.run(_req("GET", f"/v1/videos/{vid_task['id']}", _auth("rpm-limited-key-123")))[0], 200)
+        self.assertEqual(self.store.get_api_key(rpm_kid)["daily_count"], 0)
 
-        # 3. Daily limit = 1 -> 2nd call returns 429
+        # 3. Billable POST /v1/images/tasks enforces RPM limit = 2 -> 3rd call returns 429
+        st, body = asyncio.run(_req("POST", "/admin/apikeys", _auth("master-key-1234"), json.dumps({
+            "name": "RPM2", "key": "rpm-billable-1234", "rpm_limit": 2,
+        }).encode()))
+        self.assertEqual(st, 200, body)
+        with patch.object(app.threading, "Thread"):
+            img_payload = json.dumps({"prompt": "cat", "model": "muse-image"}).encode()
+            self.assertEqual(asyncio.run(_req("POST", "/v1/images/tasks", _auth("rpm-billable-1234"), img_payload))[0], 202)
+            self.assertEqual(asyncio.run(_req("POST", "/v1/images/tasks", _auth("rpm-billable-1234"), img_payload))[0], 202)
+            self.assertEqual(asyncio.run(_req("POST", "/v1/images/tasks", _auth("rpm-billable-1234"), img_payload))[0], 429)
+
+        # 4. Billable POST /v1/images/tasks enforces daily limit = 1 -> 2nd call returns 429
         st, body = asyncio.run(_req("POST", "/admin/apikeys", _auth("master-key-1234"), json.dumps({
             "name": "Daily", "key": "daily-limited-1234", "daily_limit": 1,
         }).encode()))
         self.assertEqual(st, 200, body)
-        self.assertEqual(asyncio.run(_req("GET", "/v1/models", _auth("daily-limited-1234")))[0], 200)
-        self.assertEqual(asyncio.run(_req("GET", "/v1/models", _auth("daily-limited-1234")))[0], 429)
+        with patch.object(app.threading, "Thread"):
+            img_payload = json.dumps({"prompt": "dog", "model": "muse-image"}).encode()
+            self.assertEqual(asyncio.run(_req("POST", "/v1/images/tasks", _auth("daily-limited-1234"), img_payload))[0], 202)
+            self.assertEqual(asyncio.run(_req("POST", "/v1/images/tasks", _auth("daily-limited-1234"), img_payload))[0], 429)
 
     def test_idempotency_key_isolated_per_api_key(self):
         with patch.object(app.threading, "Thread") as mock_thread:

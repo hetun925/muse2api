@@ -878,12 +878,19 @@ class Store:
                     self.tasks = {k: v for k, v in self.tasks.items() if v.get("status") != "failed"}
                     _write(self.cfg.tasks_file, self.tasks)
                 return removed
-            items = sorted(self.tasks.values(),
-                           key=lambda t: t.get("created_at") or 0, reverse=True)
-            keep_ids = {t["id"] for t in items[:keep]}
+            active_ids = {
+                tid for tid, t in self.tasks.items()
+                if t.get("status") in ("queued", "processing")
+            }
+            terminal = sorted(
+                (t for t in self.tasks.values()
+                 if t.get("status") not in ("queued", "processing")),
+                key=lambda t: t.get("created_at") or 0, reverse=True)
+            keep_ids = active_ids | {t["id"] for t in terminal[:keep]}
             removed = len(self.tasks) - len(keep_ids)
-            self.tasks = {k: v for k, v in self.tasks.items() if k in keep_ids}
-            _write(self.cfg.tasks_file, self.tasks)
+            if removed > 0:
+                self.tasks = {k: v for k, v in self.tasks.items() if k in keep_ids}
+                _write(self.cfg.tasks_file, self.tasks)
             return max(0, removed)
 
     # ---------- 多 API Key 与权限管理 ----------

@@ -46,7 +46,10 @@ function getFilteredTasks(){
     if (fromTs && (item.created_at || 0) < fromTs) return false;
     if (toTs && (item.created_at || 0) > toTs) return false;
     if (q){
-      const hay = `${item.id || ''} ${item.prompt || ''} ${item.account || ''} ${item.error || ''}`.toLowerCase();
+      const accountLabel = accounts.find(a => a.id === item.account)?.label || '';
+      const akName = (item.api_key_id && typeof _apiKeys !== 'undefined' && Array.isArray(_apiKeys))
+        ? (_apiKeys.find(k => k.id === item.api_key_id)?.name || '') : '';
+      const hay = `${item.id || ''} ${item.prompt || ''} ${item.account || ''} ${accountLabel} ${item.api_key_id || ''} ${akName} ${item.error || ''}`.toLowerCase();
       if (!hay.includes(q)) return false;
     }
     return true;

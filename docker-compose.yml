@@ -1,7 +1,7 @@
 services:
   muse2api:
     build: .
-    image: ${MUSE2API_IMAGE:-ghcr.io/hetun925/muse2api:1.6.27}
+    image: ${MUSE2API_IMAGE:-ghcr.io/hetun925/muse2api:1.6.28}
     container_name: muse2api
     init: true
     restart: always
