@@ -702,13 +702,6 @@ LICENSE                     MIT 开源许可证
 
 ## 作者与维护
 
-<div align="center">
-  <a href="https://github.com/hetun925">
-    <img src="web/contributors.svg" width="150" alt="Maintainer @hetun925" />
-  </a>
-  <p><strong>河豚（<a href="https://github.com/hetun925">@hetun925</a>）</strong></p>
-</div>
-
 - **项目主页**：<https://github.com/hetun925/muse2api>
 - **问题反馈 / Bug 报告**：<https://github.com/hetun925/muse2api/issues>
 - **版本发布记录**：<https://github.com/hetun925/muse2api/releases>
