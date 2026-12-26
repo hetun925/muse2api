@@ -1694,6 +1694,36 @@ const I18N_EN = {
   "独立排队时限（秒，0 为不限）": "Separate queue timeout (seconds; 0 = unlimited)",
   "保存排队设置": "Save queue settings",
   "排队设置已保存": "Queue settings saved",
+  "清理失败记录": "Clear failed",
+  "清理临时缓存": "Clean temp cache",
+  "重置配额": "Reset quota",
+  "批量查额度": "Batch check quotas",
+  "搜索文件名…": "Search filename…",
+  "测试使用的 API Key": "API Key for testing",
+  "当前管理员主密钥": "Current admin master key",
+  "多 API Key 与权限管理": "Multi-API-Key & Access Control",
+  "+ 新建 API Key": "+ New API Key",
+  "运行状态概览": "Runtime Overview",
+  "服务版本": "Version",
+  "运行时长": "Uptime",
+  "并发槽位": "Concurrency",
+  "活跃任务": "Active tasks",
+  "媒体占用": "Media usage",
+  "自定义": "Custom",
+  "配置": "Config",
+  "预览图片": "Preview image",
+  "复制链接": "Copy link",
+  "复用提示词": "Reuse prompt",
+  "复用": "Reuse",
+  "在线流式对话测试": "Streaming Chat Test",
+  "开始对话": "Start chat",
+  "停止": "Stop",
+  "解除全部冷却": "Clear all cooldowns",
+  "搜索标签 / ID / 代理": "Search label / ID / proxy",
+  "全部状态": "All statuses",
+  "冷却中": "Cooling",
+  "模型": "Model",
+  "已填入接口测试页": "Copied prompt to Playground",
 
 "播放视频": "Play video",
   "关闭预览": "Close preview",
@@ -3599,12 +3629,32 @@ function renderTasks(){
       <td class="mono">${taskDuration(item)}</td>
       <td class="mono">${fmtTime(item.created_at)}</td>
       <td>${out}</td>
-      <td><button class="danger mini icon-btn" data-del-task="${esc(encodeURIComponent(String(item.id)))}" title="删除" aria-label="删除"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg></button></td>
+      <td style="white-space:nowrap">
+        <button class="ghost mini" data-reuse-task="${esc(encodeURIComponent(String(item.id)))}" title="复用提示词" aria-label="复用提示词">复用</button>
+        <button class="danger mini icon-btn" data-del-task="${esc(encodeURIComponent(String(item.id)))}" title="删除" aria-label="删除"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg></button>
+      </td>
     </tr>`;
   }).join('');
 }
 
 $('taskBody')?.addEventListener('click', (e) => {
+  const reuseBtn = e.target.closest('button[data-reuse-task]');
+  if (reuseBtn) {
+    let tid = reuseBtn.dataset.reuseTask;
+    try { tid = decodeURIComponent(tid); } catch(_) {}
+    const task = allTasks.find(x => String(x.id) === tid);
+    if (task) {
+      const targetId = task.kind === 'video' ? 'vidPrompt' : 'imgPrompt';
+      const el = $(targetId);
+      if (el) {
+        el.value = task.prompt || '';
+        goTab('play');
+        el.focus();
+        toast('已填入接口测试页', 'ok');
+      }
+    }
+    return;
+  }
   const btn = e.target.closest('button[data-del-task]');
   if (!btn) return;
   try { delTask(decodeURIComponent(btn.dataset.delTask)); }
@@ -3719,6 +3769,15 @@ function openMediaPreview(name){
 }
 
 $('mediaGrid').addEventListener('click', e => {
+  const copyBtn = e.target.closest('[data-copy-media]');
+  if (copyBtn) {
+    e.preventDefault();
+    e.stopPropagation();
+    const raw = copyBtn.dataset.copyMedia || '';
+    const fullUrl = raw.startsWith('/') ? (location.origin + raw) : raw;
+    copyText(fullUrl);
+    return;
+  }
   const delBtn = e.target.closest('[data-del-media]');
   if (delBtn) {
     e.preventDefault();
@@ -3880,6 +3939,9 @@ function renderMedia(){
           <a class="tile-ic-btn" href="${esc(safeUrl(m.url))}" download title="下载" aria-label="下载">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
           </a>
+          <button type="button" class="tile-ic-btn" data-copy-media="${esc(safeUrl(m.url))}" title="复制链接" aria-label="复制链接">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
+          </button>
           <button type="button" class="tile-ic-btn danger" data-del-media="${esc(m.name)}" title="删除" aria-label="删除">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg>
           </button>

@@ -130,12 +130,32 @@ function renderTasks(){
       <td class="mono">${taskDuration(item)}</td>
       <td class="mono">${fmtTime(item.created_at)}</td>
       <td>${out}</td>
-      <td><button class="danger mini icon-btn" data-del-task="${esc(encodeURIComponent(String(item.id)))}" title="删除" aria-label="删除"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg></button></td>
+      <td style="white-space:nowrap">
+        <button class="ghost mini" data-reuse-task="${esc(encodeURIComponent(String(item.id)))}" title="复用提示词" aria-label="复用提示词">复用</button>
+        <button class="danger mini icon-btn" data-del-task="${esc(encodeURIComponent(String(item.id)))}" title="删除" aria-label="删除"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg></button>
+      </td>
     </tr>`;
   }).join('');
 }
 
 $('taskBody')?.addEventListener('click', (e) => {
+  const reuseBtn = e.target.closest('button[data-reuse-task]');
+  if (reuseBtn) {
+    let tid = reuseBtn.dataset.reuseTask;
+    try { tid = decodeURIComponent(tid); } catch(_) {}
+    const task = allTasks.find(x => String(x.id) === tid);
+    if (task) {
+      const targetId = task.kind === 'video' ? 'vidPrompt' : 'imgPrompt';
+      const el = $(targetId);
+      if (el) {
+        el.value = task.prompt || '';
+        goTab('play');
+        el.focus();
+        toast('已填入接口测试页', 'ok');
+      }
+    }
+    return;
+  }
   const btn = e.target.closest('button[data-del-task]');
   if (!btn) return;
   try { delTask(decodeURIComponent(btn.dataset.delTask)); }

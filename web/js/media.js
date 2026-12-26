@@ -54,6 +54,15 @@ function openMediaPreview(name){
 }
 
 $('mediaGrid').addEventListener('click', e => {
+  const copyBtn = e.target.closest('[data-copy-media]');
+  if (copyBtn) {
+    e.preventDefault();
+    e.stopPropagation();
+    const raw = copyBtn.dataset.copyMedia || '';
+    const fullUrl = raw.startsWith('/') ? (location.origin + raw) : raw;
+    copyText(fullUrl);
+    return;
+  }
   const delBtn = e.target.closest('[data-del-media]');
   if (delBtn) {
     e.preventDefault();
@@ -215,6 +224,9 @@ function renderMedia(){
           <a class="tile-ic-btn" href="${esc(safeUrl(m.url))}" download title="下载" aria-label="下载">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
           </a>
+          <button type="button" class="tile-ic-btn" data-copy-media="${esc(safeUrl(m.url))}" title="复制链接" aria-label="复制链接">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
+          </button>
           <button type="button" class="tile-ic-btn danger" data-del-media="${esc(m.name)}" title="删除" aria-label="删除">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg>
           </button>

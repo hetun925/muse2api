@@ -135,9 +135,9 @@ CFG.ensure_dirs()
 def _runtime_app_version() -> str:
     try:
         with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "version.json"), encoding="utf-8") as handle:
-            return str(json.load(handle).get("version") or "1.6.30")
+            return str(json.load(handle).get("version") or "1.6.31")
     except Exception:
-        return "1.6.30"
+        return "1.6.31"
 
 
 _SERVER_STARTED_AT = time.time()
@@ -308,6 +308,8 @@ class AccountPoolManager:
 GEN_LOCK = ConcurrencyLock(limit=CFG.max_concurrency)
 ACCOUNT_POOL = AccountPoolManager(store)
 IMAGE_TASK_LOCK = threading.Lock()
+VIDEO_TASK_LOCK = threading.Lock()
+MAX_VIDEO_QUEUE = 16
 QUEUE_POLICY = QueuePolicy(os.path.join(CFG.data_dir, "generation-queue.json"))
 BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 
@@ -2493,15 +2495,10 @@ async def images_edits(request: Request, principal: dict = Depends(api_auth)):
 async def create_video(req: VideoRequest, principal: dict = Depends(api_auth)):
     _enforce_model_access(principal, req.model, resolve_model(req.model, default="muse-video"))
     allowed_ids = _principal_allowed_accounts(principal)
-    live_video_accounts = [
-        a for a in store.accounts
-        if a.get("enabled", True) and a.get("cookies") and a.get("ok") is not False
-        and (allowed_ids is None or a["id"] in allowed_ids)
-    ]
-    if live_video_accounts and not store.has_non_cooling_video_account(allowed_ids=allowed_ids):
-        earliest = store.earliest_video_cooldown(allowed_ids=allowed_ids)
+    earliest = store.earliest_video_cooldown(allowed_ids=allowed_ids)
+    if earliest is not None and earliest > 0:
         now_s = int(time.time())
-        if earliest and earliest > now_s:
+        if earliest > now_s:
             wake = store.format_cooldown_wake(earliest, now_s)
             detail = f"无可用渠道：当前可用账号的视频额度均在冷却中，最早于 {wake} 自动恢复"
         else:
@@ -2517,11 +2514,16 @@ async def create_video(req: VideoRequest, principal: dict = Depends(api_auth)):
     prompt = build_video_prompt(req, kinds)
     req_dur = req.duration if req.duration is not None else req.seconds
     timeout = req.timeout or default_video_timeout(req_dur, CFG.video_timeout)
-    task = store.create_task("video", req.prompt)
-    store.update_task(task["id"], api_prompt=prompt, queue_elapsed=0.0,
-                      api_key_id=principal.get("id") if isinstance(principal, dict) else None)
-
-    store.update_task(task["id"], progress=10)
+    with VIDEO_TASK_LOCK:
+        active_videos = sum(
+            t.get("kind") == "video" and t.get("status") in ("queued", "processing")
+            for t in store.list_tasks(500)
+        )
+        if active_videos >= MAX_VIDEO_QUEUE:
+            raise HTTPException(429, "Video queue is full; retry later")
+        task = store.create_task("video", req.prompt)
+        store.update_task(task["id"], api_prompt=prompt, queue_elapsed=0.0, progress=10,
+                          api_key_id=principal.get("id") if isinstance(principal, dict) else None)
 
     def worker():
         timing = TaskTiming(store, task["id"])

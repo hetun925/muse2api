@@ -270,10 +270,10 @@ class HealthCheckRegressionTests(unittest.TestCase):
         self.assertTrue(data["truncated"])
         self.assertEqual(len(data["tasks"]), 1)
 
-    def test_version_json_is_1_6_30(self):
+    def test_version_json_is_1_6_31(self):
         ver = json.loads((ROOT / "version.json").read_text(encoding="utf-8"))["version"]
-        self.assertEqual(ver, "1.6.30")
-        self.assertEqual(app._runtime_app_version(), "1.6.30")
+        self.assertEqual(ver, "1.6.31")
+        self.assertEqual(app._runtime_app_version(), "1.6.31")
 
     def test_clear_all_video_cooldowns_endpoint(self):
         with tempfile.TemporaryDirectory() as td:
@@ -302,7 +302,7 @@ class HealthCheckRegressionTests(unittest.TestCase):
         ))
         self.assertEqual(status, 200)
         data = json.loads(body)
-        self.assertEqual(data["version"], "1.6.30")
+        self.assertEqual(data["version"], "1.6.31")
         self.assertIn("uptime_sec", data)
         self.assertIn("concurrency", data)
         self.assertIn("active_tasks", data)
@@ -486,6 +486,35 @@ class HealthCheckRegressionTests(unittest.TestCase):
             "queryAllQuotas",
             "resetApiKeyUsage",
             "_poolRenderDeferred",
+        ):
+            self.assertIn(needle, admin_html)
+
+    def test_video_queue_admission_cap_returns_429(self):
+        with tempfile.TemporaryDirectory() as td:
+            cfg = type("Cfg", (), {
+                "accounts_file": os.path.join(td, "accounts.json"),
+                "tasks_file": os.path.join(td, "tasks.json"),
+            })()
+            st = Store(cfg)
+            st.add_account({"hatch_sess": "s1"}, "v-acc")
+            for i in range(app.MAX_VIDEO_QUEUE):
+                st.create_task("video", f"queued-{i}")
+            with patch.object(app, "store", st):
+                status, _, _ = asyncio.run(_asgi_request(
+                    "POST", "/v1/videos",
+                    headers={"Authorization": "Bearer hc-test-key", "Content-Type": "application/json"},
+                    body=json.dumps({"prompt": "overflow", "model": "muse-video"}).encode(),
+                ))
+            self.assertEqual(status, 429)
+
+    def test_round7_ui_features_present(self):
+        admin_html = (ROOT / "admin.html").read_text(encoding="utf-8")
+        for needle in (
+            "data-copy-media",
+            "data-reuse-task",
+            "Copy link",
+            "Batch check quotas",
+            "Reset quota",
         ):
             self.assertIn(needle, admin_html)
 

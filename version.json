@@ -1,17 +1,17 @@
 {
-  "version": "1.6.30",
+  "version": "1.6.31",
   "updated_at": "2026-12-26",
   "repo": "https://github.com/hetun925/muse2api",
   "highlights": [
-    "1.6.30 第六轮全站体检与功能完善：修复 _safe_media_path() 误拦文件名中间包含双点（如 clip..final.mp4）的问题，与 thumbnails.py 行为一致且保持完整路径穿越防护；修复 clearCooldown(aid) 缺少 encodeURIComponent 的细节；自动刷新账号池时若操作菜单处于展开状态则延后重绘，避免菜单被意外关闭。",
-    "新增管理功能：子 API Key 新增今日配额与 RPM 限流一键重置接口（POST /admin/apikeys/{kid}/reset-usage）及列表「重置配额」按钮；账号池新增「批量查额度」按钮（带实时进度汇总）。",
-    "1.6.29 延续：GET /v1/models 完整返回全部 5 个模型标准化能力发现元数据，可直接通过 BASE_URL + API_KEY 接入无限画布。",
+    "1.6.31 第七轮全站体检、队列背压与双语体验完善：视频任务提交新增 VIDEO_TASK_LOCK 与 MAX_VIDEO_QUEUE（16）准入上限保护（队列满返回 429），并将视频冷却检查改为单次线程安全调用 store.earliest_video_cooldown()，避免并发竞态。",
+    "管理台效率提升：媒体库卡片新增一键「复制链接」按钮（自动拼完整绝对 URL）；任务记录新增「复用」按钮，一键将提示词填入接口测试页并跳转；补齐近期所有新增 UI 文案的完整英文 i18n 翻译。",
+    "1.6.30 延续：双点文件名兼容修复、子 API Key 配额重置与账号池批量查额度。",
     "配套版本：浏览器扩展 1.0.4、油猴脚本 1.1.3，更新服务即可生效。"
   ],
   "highlights_en": [
-    "1.6.30 round-6 audit & UX fixes: fixes _safe_media_path() rejecting valid filenames containing interior double dots (e.g. clip..final.mp4) while preserving traversal protection; encodes aid in clearCooldown(); defers pool table re-render while a row action menu is open so 8s auto-refresh does not close it.",
-    "New admin actions: adds POST /admin/apikeys/{kid}/reset-usage and a Reset Quota button on sub-API-key rows to clear daily usage and RPM buckets; adds a Batch Check Quotas button in Account Pool with live progress summary.",
-    "Carries forward 1.6.29: full standardized 5-model capability discovery metadata on GET /v1/models for Infinite Canvas integration.",
+    "1.6.31 round-7 audit, queue backpressure & full i18n: adds VIDEO_TASK_LOCK and MAX_VIDEO_QUEUE (16) admission cap on POST /v1/videos (returns 429 when full) and simplifies video cooldown checking to a single thread-safe store.earliest_video_cooldown() call.",
+    "Admin UX upgrades: adds a one-click Copy link button to Media Library tiles (copies full absolute URL); adds a Reuse button on task rows to jump prompts straight into Playground; completes English i18n entries for all recent UI additions.",
+    "Carries forward 1.6.30: double-dot media filename fix, sub-API-key quota reset, and batch quota checking.",
     "Extension stays at 1.0.4 and userscript at 1.1.3; update the service image only."
   ]
 }
