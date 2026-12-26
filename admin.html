@@ -852,6 +852,7 @@
             <option value="disabled">已禁用</option>
           </select>
           <button class="ghost" id="btnClearAllCooldowns" onclick="clearAllCooldowns()" style="display:none;font-size:12px;padding:6px 12px">解除全部冷却</button>
+          <button class="ghost" id="btnTestAll" onclick="testAllAccounts()" style="font-size:12px;padding:6px 12px">批量测试</button>
           <button class="ghost" id="btnQuotaAll" onclick="queryAllQuotas()" style="font-size:12px;padding:6px 12px">批量查额度</button>
           <button class="secondary" id="btnKeepaliveAll" onclick="keepaliveAll()" style="font-size:12px;padding:6px 14px">⚡ 一键保活所有账号</button>
         </div>
@@ -1166,6 +1167,7 @@
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="23 4 23 10 17 10"/><path d="M20.49 15a9 9 0 1 1-2.12-9.36L23 10"/></svg>
             <span>刷新</span>
           </button>
+          <button class="ghost mini" id="btnExportTasks" onclick="exportTasksJson()">导出 JSON</button>
           <button class="ghost mini" onclick="clearFailedTasks()">清理失败记录</button>
           <button class="danger mini" onclick="clearTasks()">清空全部</button>
         </div>
@@ -1572,8 +1574,9 @@ t = requests.post(<span class="s">"BASE/v1/videos"</span>, json={<span class="s"
           <div style="padding:10px 12px;border:1px solid var(--line);border-radius:9px;background:var(--bg2)"><div style="font-size:11px;color:var(--muted)">活跃任务</div><div id="rtActiveTasks" class="mono" style="font-size:15px;font-weight:600;margin-top:2px">—</div></div>
           <div style="padding:10px 12px;border:1px solid var(--line);border-radius:9px;background:var(--bg2)"><div style="font-size:11px;color:var(--muted)">媒体占用</div><div id="rtMediaBytes" class="mono" style="font-size:15px;font-weight:600;margin-top:2px">—</div></div>
         </div>
-        <div style="margin-top:12px;display:flex;gap:8px;align-items:center">
+        <div style="margin-top:12px;display:flex;gap:8px;align-items:center;flex-wrap:wrap">
           <button type="button" class="ghost mini" id="btnStorageCleanup" onclick="runStorageCleanup()">清理临时缓存</button>
+          <button type="button" class="ghost mini" id="btnCopyDiag" onclick="copyDiagnostics()">复制诊断报告</button>
         </div>
       </div>
 
@@ -1612,6 +1615,11 @@ t = requests.post(<span class="s">"BASE/v1/videos"</span>, json={<span class="s"
 <dialog id="mediaDialog" class="media-dialog" aria-labelledby="mediaPreviewTitle">
   <header><h2 id="mediaPreviewTitle" data-no-i18n></h2><button class="btn" type="button" onclick="closeMediaPreview()">关闭预览</button></header>
   <div id="mediaPlayer"></div>
+</dialog>
+
+<dialog id="taskDetailDialog" class="media-dialog" aria-labelledby="taskDetailTitle">
+  <header><h2 id="taskDetailTitle">任务详情</h2><button class="btn" type="button" onclick="$('taskDetailDialog').close()">关闭</button></header>
+  <div id="taskDetailBody" style="max-height:70dvh;overflow-y:auto"></div>
 </dialog>
 
 <dialog id="proxyDialog" class="proxy-dialog" aria-labelledby="proxyTitle" aria-describedby="proxyHelp">
@@ -1724,6 +1732,12 @@ const I18N_EN = {
   "冷却中": "Cooling",
   "模型": "Model",
   "已填入接口测试页": "Copied prompt to Playground",
+  "批量测试": "Batch test",
+  "导出 JSON": "Export JSON",
+  "详情": "Details",
+  "任务详情": "Task details",
+  "复制诊断报告": "Copy diagnostics",
+  "关闭": "Close",
 
 "播放视频": "Play video",
   "关闭预览": "Close preview",
@@ -3421,6 +3435,32 @@ async function keepaliveOne(id){
   }catch(e){ toast('保活失败：' + e.message, 'bad'); }
 }
 
+async function testAllAccounts(){
+  const list = accounts.filter(a => a.enabled);
+  if (!list.length) return toast('没有已启用的账号', 'warn');
+  const btn = $('btnTestAll');
+  const origTxt = btn ? btn.textContent : '';
+  if (btn) btn.disabled = true;
+  let okCount = 0, failCount = 0;
+  try{
+    for (let i = 0; i < list.length; i++){
+      const a = list[i];
+      if (btn) btn.textContent = `测试 ${i + 1}/${list.length}…`;
+      try{
+        const r = await api(`/admin/accounts/${encodeURIComponent(a.id)}/test`, {method:'POST'});
+        if (r && r.ok) okCount++;
+        else failCount++;
+      }catch(_){
+        failCount++;
+      }
+    }
+    toast(`批量测试完成：有效 ${okCount} 个${failCount ? `，异常 ${failCount} 个` : ''}`, failCount ? 'warn' : 'ok');
+    loadPool();
+  }finally{
+    if (btn) { btn.disabled = false; btn.textContent = origTxt || '批量测试'; }
+  }
+}
+
 async function queryAllQuotas(){
   const list = accounts.filter(a => a.enabled);
   if (!list.length) return toast('没有已启用的账号', 'warn');
@@ -3630,6 +3670,7 @@ function renderTasks(){
       <td class="mono">${fmtTime(item.created_at)}</td>
       <td>${out}</td>
       <td style="white-space:nowrap">
+        <button class="ghost mini" data-detail-task="${esc(encodeURIComponent(String(item.id)))}" title="详情" aria-label="详情">详情</button>
         <button class="ghost mini" data-reuse-task="${esc(encodeURIComponent(String(item.id)))}" title="复用提示词" aria-label="复用提示词">复用</button>
         <button class="danger mini icon-btn" data-del-task="${esc(encodeURIComponent(String(item.id)))}" title="删除" aria-label="删除"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg></button>
       </td>
@@ -3637,7 +3678,61 @@ function renderTasks(){
   }).join('');
 }
 
+function openTaskDetail(tid){
+  const item = allTasks.find(x => String(x.id) === tid);
+  const dlg = $('taskDetailDialog');
+  const body = $('taskDetailBody');
+  if (!item || !dlg || !body) return;
+  const accountLabel = accounts.find(a => a.id === item.account)?.label;
+  const accountText = item.account ? (accountLabel ? `${accountLabel} (${item.account})` : item.account) : '—';
+  const akObj = (item.api_key_id && typeof _apiKeys !== 'undefined' && Array.isArray(_apiKeys))
+    ? _apiKeys.find(k => k.id === item.api_key_id) : null;
+  const akText = item.api_key_id ? (akObj ? `${akObj.name} (${item.api_key_id})` : item.api_key_id) : '主密钥';
+  const resUrl = item.result && item.result.url ? safeUrl(item.result.url) : '';
+  const copyId = `task-prompt-${Math.random().toString(36).slice(2, 8)}`;
+  body.innerHTML = `
+    <div style="display:grid;grid-template-columns:110px 1fr;gap:8px 12px;font-size:13px;align-items:start">
+      <div style="color:var(--muted)">任务 ID</div><div class="mono">${esc(item.id)}</div>
+      <div style="color:var(--muted)">类型 / 状态</div><div>${esc(item.kind || '—')} · ${esc(item.status || '—')}</div>
+      <div style="color:var(--muted)">账号 / 重试</div><div class="mono">${esc(accountText)} · #${esc(item.attempt || 1)}</div>
+      <div style="color:var(--muted)">来源密钥</div><div class="mono">${esc(akText)}</div>
+      <div style="color:var(--muted)">耗时</div><div class="mono">${taskDuration(item)}</div>
+      <div style="color:var(--muted)">创建时间</div><div class="mono">${fmtTime(item.created_at)}</div>
+      <div style="color:var(--muted)">提示词</div>
+      <div>
+        <pre id="${copyId}" class="out" style="white-space:pre-wrap;margin:0 0 6px">${esc(item.prompt || '')}</pre>
+        <button type="button" class="ghost mini" onclick="copyText($( '${copyId}' ).textContent)">复制</button>
+      </div>
+      ${item.error ? `<div style="color:var(--muted)">错误信息</div><pre class="out" style="white-space:pre-wrap;margin:0;color:var(--bad)">${esc(item.error)}</pre>` : ''}
+      ${resUrl ? `<div style="color:var(--muted)">结果</div><div><a class="task-res-link" href="${esc(resUrl)}" target="_blank" rel="noopener noreferrer">${esc(resUrl)} ↗</a>${item.result.bytes ? ` <span class="mono">${fmtBytes(item.result.bytes)}</span>` : ''}</div>` : ''}
+    </div>`;
+  if (!dlg.open) dlg.showModal();
+}
+
+function exportTasksJson(){
+  const { list } = getFilteredTasks();
+  if (!list.length) return toast('当前没有可导出的任务记录', 'warn');
+  const d = new Date();
+  const p = n => String(n).padStart(2, '0');
+  const stamp = `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`;
+  const blob = new Blob([JSON.stringify(list, null, 2)], { type: 'application/json;charset=utf-8' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `muse2api-tasks-${stamp}.json`;
+  document.body.appendChild(a);
+  a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 100);
+  toast(`已导出 ${list.length} 条任务记录`, 'ok');
+}
+
 $('taskBody')?.addEventListener('click', (e) => {
+  const detailBtn = e.target.closest('button[data-detail-task]');
+  if (detailBtn) {
+    let tid = detailBtn.dataset.detailTask;
+    try { tid = decodeURIComponent(tid); } catch(_) {}
+    openTaskDetail(tid);
+    return;
+  }
   const reuseBtn = e.target.closest('button[data-reuse-task]');
   if (reuseBtn) {
     let tid = reuseBtn.dataset.reuseTask;
@@ -4372,6 +4467,19 @@ function taskDuration(task) {
   return `${LANG === 'en' ? 'Queue' : '排队'} ${queue.toFixed(1)}s<br>${LANG === 'en' ? 'Generate' : '生成'} ${generation.toFixed(1)}s<br>${LANG === 'en' ? 'Total' : '总计'} ${total.toFixed(1)}s`;
 }
 
+
+async function copyDiagnostics(){
+  const btn = $('btnCopyDiag');
+  if (btn) btn.disabled = true;
+  try{
+    const d = await api('/admin/diagnostics');
+    await copyText(JSON.stringify(d, null, 2));
+  }catch(e){
+    toast('读取诊断报告失败：' + e.message, 'bad');
+  }finally{
+    if (btn) btn.disabled = false;
+  }
+}
 
 async function runStorageCleanup(){
   const btn = $('btnStorageCleanup');

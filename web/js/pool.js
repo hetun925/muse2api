@@ -437,6 +437,32 @@ async function keepaliveOne(id){
   }catch(e){ toast('保活失败：' + e.message, 'bad'); }
 }
 
+async function testAllAccounts(){
+  const list = accounts.filter(a => a.enabled);
+  if (!list.length) return toast('没有已启用的账号', 'warn');
+  const btn = $('btnTestAll');
+  const origTxt = btn ? btn.textContent : '';
+  if (btn) btn.disabled = true;
+  let okCount = 0, failCount = 0;
+  try{
+    for (let i = 0; i < list.length; i++){
+      const a = list[i];
+      if (btn) btn.textContent = `测试 ${i + 1}/${list.length}…`;
+      try{
+        const r = await api(`/admin/accounts/${encodeURIComponent(a.id)}/test`, {method:'POST'});
+        if (r && r.ok) okCount++;
+        else failCount++;
+      }catch(_){
+        failCount++;
+      }
+    }
+    toast(`批量测试完成：有效 ${okCount} 个${failCount ? `，异常 ${failCount} 个` : ''}`, failCount ? 'warn' : 'ok');
+    loadPool();
+  }finally{
+    if (btn) { btn.disabled = false; btn.textContent = origTxt || '批量测试'; }
+  }
+}
+
 async function queryAllQuotas(){
   const list = accounts.filter(a => a.enabled);
   if (!list.length) return toast('没有已启用的账号', 'warn');

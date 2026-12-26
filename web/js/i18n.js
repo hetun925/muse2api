@@ -47,6 +47,12 @@ const I18N_EN = {
   "冷却中": "Cooling",
   "模型": "Model",
   "已填入接口测试页": "Copied prompt to Playground",
+  "批量测试": "Batch test",
+  "导出 JSON": "Export JSON",
+  "详情": "Details",
+  "任务详情": "Task details",
+  "复制诊断报告": "Copy diagnostics",
+  "关闭": "Close",
 
 "播放视频": "Play video",
   "关闭预览": "Close preview",

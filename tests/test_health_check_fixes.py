@@ -270,10 +270,10 @@ class HealthCheckRegressionTests(unittest.TestCase):
         self.assertTrue(data["truncated"])
         self.assertEqual(len(data["tasks"]), 1)
 
-    def test_version_json_is_1_6_31(self):
+    def test_version_json_is_1_6_32(self):
         ver = json.loads((ROOT / "version.json").read_text(encoding="utf-8"))["version"]
-        self.assertEqual(ver, "1.6.31")
-        self.assertEqual(app._runtime_app_version(), "1.6.31")
+        self.assertEqual(ver, "1.6.32")
+        self.assertEqual(app._runtime_app_version(), "1.6.32")
 
     def test_clear_all_video_cooldowns_endpoint(self):
         with tempfile.TemporaryDirectory() as td:
@@ -302,7 +302,7 @@ class HealthCheckRegressionTests(unittest.TestCase):
         ))
         self.assertEqual(status, 200)
         data = json.loads(body)
-        self.assertEqual(data["version"], "1.6.31")
+        self.assertEqual(data["version"], "1.6.32")
         self.assertIn("uptime_sec", data)
         self.assertIn("concurrency", data)
         self.assertIn("active_tasks", data)
@@ -515,6 +515,80 @@ class HealthCheckRegressionTests(unittest.TestCase):
             "Copy link",
             "Batch check quotas",
             "Reset quota",
+        ):
+            self.assertIn(needle, admin_html)
+
+    def test_env_int_handles_blank_and_invalid_values(self):
+        import config
+        with patch.dict(os.environ, {"TEST_INT_VAR": ""}, clear=False):
+            self.assertEqual(config._env_int("TEST_INT_VAR", 42), 42)
+        with patch.dict(os.environ, {"TEST_INT_VAR": "abc"}, clear=False):
+            self.assertEqual(config._env_int("TEST_INT_VAR", 42), 42)
+        with patch.dict(os.environ, {"TEST_INT_VAR": "100"}, clear=False):
+            self.assertEqual(config._env_int("TEST_INT_VAR", 42), 100)
+        with patch.dict(os.environ, {"TEST_INT_VAR": "0"}, clear=False):
+            self.assertEqual(config._env_int("TEST_INT_VAR", 42, min_val=5), 5)
+
+    def test_admin_diagnostics_endpoint_redacts_secrets(self):
+        with tempfile.TemporaryDirectory() as td:
+            cfg = type("Cfg", (), {
+                "accounts_file": os.path.join(td, "accounts.json"),
+                "tasks_file": os.path.join(td, "tasks.json"),
+                "api_keys_file": os.path.join(td, "api_keys.json"),
+            })()
+            st = Store(cfg)
+            st.add_account({"hatch_sess": "super-secret-cookie"}, "diag-acc")
+            st.add_api_key("diag-sub", "super-secret-subkey-1234")
+            with patch.object(app, "store", st):
+                status, _, body = asyncio.run(_asgi_request(
+                    "GET", "/admin/diagnostics",
+                    headers={"Authorization": "Bearer hc-test-key"},
+                ))
+            self.assertEqual(status, 200)
+            text = body.decode("utf-8")
+            self.assertNotIn("super-secret-cookie", text)
+            self.assertNotIn("super-secret-subkey-1234", text)
+            data = json.loads(text)
+            for key in ("version", "accounts", "api_keys", "tasks", "storage"):
+                self.assertIn(key, data)
+            self.assertEqual(data["api_keys"]["total"], 1)
+
+    def test_chat_model_access_checked_before_image_download(self):
+        with tempfile.TemporaryDirectory() as td:
+            cfg = type("Cfg", (), {
+                "accounts_file": os.path.join(td, "accounts.json"),
+                "tasks_file": os.path.join(td, "tasks.json"),
+                "api_keys_file": os.path.join(td, "api_keys.json"),
+            })()
+            st = Store(cfg)
+            st.add_api_key("img-only", "img-only-secret-9999", allowed_models=["muse-image"])
+            payload = {
+                "model": "muse-spark",
+                "messages": [{
+                    "role": "user",
+                    "content": [
+                        {"type": "text", "text": "describe"},
+                        {"type": "image_url", "image_url": {"url": "https://example.com/a.png"}},
+                    ],
+                }],
+            }
+            with patch.object(app, "store", st), patch.object(app, "_prepare_reference_images") as mock_prep:
+                status, _, _ = asyncio.run(_asgi_request(
+                    "POST", "/v1/chat/completions",
+                    headers={"Authorization": "Bearer img-only-secret-9999", "Content-Type": "application/json"},
+                    body=json.dumps(payload).encode(),
+                ))
+                mock_prep.assert_not_called()
+            self.assertEqual(status, 403)
+
+    def test_round8_ui_features_present(self):
+        admin_html = (ROOT / "admin.html").read_text(encoding="utf-8")
+        for needle in (
+            "taskDetailDialog",
+            "btnExportTasks",
+            "btnTestAll",
+            "btnCopyDiag",
+            "copyDiagnostics",
         ):
             self.assertIn(needle, admin_html)
 

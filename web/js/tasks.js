@@ -131,6 +131,7 @@ function renderTasks(){
       <td class="mono">${fmtTime(item.created_at)}</td>
       <td>${out}</td>
       <td style="white-space:nowrap">
+        <button class="ghost mini" data-detail-task="${esc(encodeURIComponent(String(item.id)))}" title="详情" aria-label="详情">详情</button>
         <button class="ghost mini" data-reuse-task="${esc(encodeURIComponent(String(item.id)))}" title="复用提示词" aria-label="复用提示词">复用</button>
         <button class="danger mini icon-btn" data-del-task="${esc(encodeURIComponent(String(item.id)))}" title="删除" aria-label="删除"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"/></svg></button>
       </td>
@@ -138,7 +139,61 @@ function renderTasks(){
   }).join('');
 }
 
+function openTaskDetail(tid){
+  const item = allTasks.find(x => String(x.id) === tid);
+  const dlg = $('taskDetailDialog');
+  const body = $('taskDetailBody');
+  if (!item || !dlg || !body) return;
+  const accountLabel = accounts.find(a => a.id === item.account)?.label;
+  const accountText = item.account ? (accountLabel ? `${accountLabel} (${item.account})` : item.account) : '—';
+  const akObj = (item.api_key_id && typeof _apiKeys !== 'undefined' && Array.isArray(_apiKeys))
+    ? _apiKeys.find(k => k.id === item.api_key_id) : null;
+  const akText = item.api_key_id ? (akObj ? `${akObj.name} (${item.api_key_id})` : item.api_key_id) : '主密钥';
+  const resUrl = item.result && item.result.url ? safeUrl(item.result.url) : '';
+  const copyId = `task-prompt-${Math.random().toString(36).slice(2, 8)}`;
+  body.innerHTML = `
+    <div style="display:grid;grid-template-columns:110px 1fr;gap:8px 12px;font-size:13px;align-items:start">
+      <div style="color:var(--muted)">任务 ID</div><div class="mono">${esc(item.id)}</div>
+      <div style="color:var(--muted)">类型 / 状态</div><div>${esc(item.kind || '—')} · ${esc(item.status || '—')}</div>
+      <div style="color:var(--muted)">账号 / 重试</div><div class="mono">${esc(accountText)} · #${esc(item.attempt || 1)}</div>
+      <div style="color:var(--muted)">来源密钥</div><div class="mono">${esc(akText)}</div>
+      <div style="color:var(--muted)">耗时</div><div class="mono">${taskDuration(item)}</div>
+      <div style="color:var(--muted)">创建时间</div><div class="mono">${fmtTime(item.created_at)}</div>
+      <div style="color:var(--muted)">提示词</div>
+      <div>
+        <pre id="${copyId}" class="out" style="white-space:pre-wrap;margin:0 0 6px">${esc(item.prompt || '')}</pre>
+        <button type="button" class="ghost mini" onclick="copyText($( '${copyId}' ).textContent)">复制</button>
+      </div>
+      ${item.error ? `<div style="color:var(--muted)">错误信息</div><pre class="out" style="white-space:pre-wrap;margin:0;color:var(--bad)">${esc(item.error)}</pre>` : ''}
+      ${resUrl ? `<div style="color:var(--muted)">结果</div><div><a class="task-res-link" href="${esc(resUrl)}" target="_blank" rel="noopener noreferrer">${esc(resUrl)} ↗</a>${item.result.bytes ? ` <span class="mono">${fmtBytes(item.result.bytes)}</span>` : ''}</div>` : ''}
+    </div>`;
+  if (!dlg.open) dlg.showModal();
+}
+
+function exportTasksJson(){
+  const { list } = getFilteredTasks();
+  if (!list.length) return toast('当前没有可导出的任务记录', 'warn');
+  const d = new Date();
+  const p = n => String(n).padStart(2, '0');
+  const stamp = `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}-${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}`;
+  const blob = new Blob([JSON.stringify(list, null, 2)], { type: 'application/json;charset=utf-8' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = `muse2api-tasks-${stamp}.json`;
+  document.body.appendChild(a);
+  a.click();
+  setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 100);
+  toast(`已导出 ${list.length} 条任务记录`, 'ok');
+}
+
 $('taskBody')?.addEventListener('click', (e) => {
+  const detailBtn = e.target.closest('button[data-detail-task]');
+  if (detailBtn) {
+    let tid = detailBtn.dataset.detailTask;
+    try { tid = decodeURIComponent(tid); } catch(_) {}
+    openTaskDetail(tid);
+    return;
+  }
   const reuseBtn = e.target.closest('button[data-reuse-task]');
   if (reuseBtn) {
     let tid = reuseBtn.dataset.reuseTask;

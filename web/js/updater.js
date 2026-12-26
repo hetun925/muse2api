@@ -149,6 +149,19 @@ function taskDuration(task) {
 }
 
 
+async function copyDiagnostics(){
+  const btn = $('btnCopyDiag');
+  if (btn) btn.disabled = true;
+  try{
+    const d = await api('/admin/diagnostics');
+    await copyText(JSON.stringify(d, null, 2));
+  }catch(e){
+    toast('读取诊断报告失败：' + e.message, 'bad');
+  }finally{
+    if (btn) btn.disabled = false;
+  }
+}
+
 async function runStorageCleanup(){
   const btn = $('btnStorageCleanup');
   if (btn) btn.disabled = true;

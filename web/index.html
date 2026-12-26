@@ -162,6 +162,11 @@
   <div id="mediaPlayer"></div>
 </dialog>
 
+<dialog id="taskDetailDialog" class="media-dialog" aria-labelledby="taskDetailTitle">
+  <header><h2 id="taskDetailTitle">任务详情</h2><button class="btn" type="button" onclick="$('taskDetailDialog').close()">关闭</button></header>
+  <div id="taskDetailBody" style="max-height:70dvh;overflow-y:auto"></div>
+</dialog>
+
 <dialog id="proxyDialog" class="proxy-dialog" aria-labelledby="proxyTitle" aria-describedby="proxyHelp">
   <form id="proxyForm">
     <h2 id="proxyTitle">账号代理</h2>

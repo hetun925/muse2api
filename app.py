@@ -135,9 +135,9 @@ CFG.ensure_dirs()
 def _runtime_app_version() -> str:
     try:
         with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "version.json"), encoding="utf-8") as handle:
-            return str(json.load(handle).get("version") or "1.6.31")
+            return str(json.load(handle).get("version") or "1.6.32")
     except Exception:
-        return "1.6.31"
+        return "1.6.32"
 
 
 _SERVER_STARTED_AT = time.time()
@@ -2712,12 +2712,13 @@ async def chat_completions(req: ChatRequest, response: Response = None, principa
         # 紧贴用户消息之前，模型对末尾指令的遵守度明显更高。
         prompt = prompt + "\n\n" + tool_note
 
+    model = resolve_model(req.model, default="muse-spark")
+    _enforce_model_access(principal, req.model, model)
+
     # 图片先校验/归一成 Data URL（非法或超限直接 400），纯文本时这里什么都不做。
     refs = chat_images(req.messages)
     images = await asyncio.to_thread(_prepare_reference_images, refs) if refs else []
 
-    model = resolve_model(req.model, default="muse-spark")
-    _enforce_model_access(principal, req.model, model)
     allowed_ids = _principal_allowed_accounts(principal)
     timeout = int(req.timeout or CFG.chat_timeout)
     acc = store.pick_account(rotate=True, **({"allowed_ids": allowed_ids} if allowed_ids is not None else {}))
@@ -3286,6 +3287,91 @@ def admin_status(_=Depends(auth)):
                    "video_timeout": CFG.video_timeout,
                    "host": CFG.host, "port": CFG.port,
                    "public_base": base},
+    }
+
+
+@app.get("/admin/diagnostics")
+def admin_diagnostics(_=Depends(auth)):
+    """返回不含任何密钥/Cookie 的系统诊断快照，便于排障或提交反馈。"""
+    import platform as _plat
+    now = int(time.time())
+    media_count = 0
+    media_bytes = 0
+    if os.path.isdir(CFG.media_dir):
+        for name in os.listdir(CFG.media_dir):
+            if name.startswith("."):
+                continue
+            p = os.path.join(CFG.media_dir, name)
+            if os.path.islink(p) or not os.path.isfile(p):
+                continue
+            media_count += 1
+            try:
+                media_bytes += os.stat(p).st_size
+            except OSError:
+                pass
+    temp_items = 0
+    if os.path.isdir(CFG.download_dir):
+        try:
+            temp_items = len(os.listdir(CFG.download_dir))
+        except OSError:
+            pass
+    thumb_dir = os.path.join(CFG.data_dir, "thumbnails")
+    thumb_items = 0
+    if os.path.isdir(thumb_dir):
+        try:
+            thumb_items = len(os.listdir(thumb_dir))
+        except OSError:
+            pass
+    acc_stats = store.stats()
+    acc_stats["cooling"] = sum(
+        1 for a in store.list_accounts()
+        if a.get("enabled", True) and (a.get("video_cooldown_left") or 0) > 0
+    )
+    keys = store.list_api_keys()
+    key_summary = {
+        "total": len(keys),
+        "enabled": sum(1 for k in keys if k.get("enabled", True)),
+        "expired": sum(1 for k in keys if k.get("expires_at") and now >= int(k["expires_at"])),
+    }
+    task_counts = {"total": 0, "queued": 0, "processing": 0, "completed": 0, "failed": 0}
+    for t in store.list_tasks(5000):
+        task_counts["total"] += 1
+        st = str(t.get("status") or "").lower()
+        if st in ("queued", "pending"):
+            task_counts["queued"] += 1
+        elif st in ("processing", "running"):
+            task_counts["processing"] += 1
+        elif st in ("completed", "succeeded"):
+            task_counts["completed"] += 1
+        elif st in ("failed", "error"):
+            task_counts["failed"] += 1
+    return {
+        "version": _runtime_app_version(),
+        "uptime_sec": max(0, now - int(_SERVER_STARTED_AT)),
+        "python_version": sys.version.split()[0],
+        "platform": _plat.platform(),
+        "browser_running": bool(engine.proc and engine.proc.poll() is None),
+        "concurrency": {"limit": GEN_LOCK.limit, "in_use": GEN_LOCK.in_use},
+        "generation_queue": QUEUE_POLICY.settings(),
+        "accounts": acc_stats,
+        "api_keys": key_summary,
+        "tasks": task_counts,
+        "storage": {
+            "media_count": media_count,
+            "media_bytes": media_bytes,
+            "temp_items": temp_items,
+            "thumb_items": thumb_items,
+        },
+        "config": {
+            "image_timeout": CFG.image_timeout,
+            "video_timeout": CFG.video_timeout,
+            "chat_timeout": CFG.chat_timeout,
+            "max_tasks": int(getattr(CFG, "max_tasks", 2000) or 0),
+            "media_retention_days": int(getattr(CFG, "media_retention_days", 0) or 0),
+            "download_temp_ttl": int(getattr(CFG, "download_temp_ttl", 7200) or 7200),
+            "estimate_usage": bool(getattr(CFG, "estimate_usage", False)),
+            "keepalive_disabled_accounts": bool(getattr(CFG, "keepalive_disabled_accounts", False)),
+        },
     }
 
 
@@ -4191,9 +4277,34 @@ def _cleanup_storage_sync() -> dict:
                     removed_media += 1
             except OSError:
                 pass
-    if removed_temp or removed_media:
-        log.info("【存储回收】已清理临时下载目录 %d 项，超期媒体 %d 项", removed_temp, removed_media)
-    return {"removed_temp": removed_temp, "removed_media": removed_media}
+    removed_thumbs = 0
+    thumb_dir = os.path.join(CFG.data_dir, "thumbnails")
+    if os.path.isdir(thumb_dir):
+        valid_prefixes: set[str] = set()
+        if os.path.isdir(CFG.media_dir):
+            for mname in os.listdir(CFG.media_dir):
+                if mname.startswith("."):
+                    continue
+                mp = os.path.join(CFG.media_dir, mname)
+                if not os.path.islink(mp) and os.path.isfile(mp):
+                    valid_prefixes.add(hashlib.sha256(mname.encode()).hexdigest())
+        for tname in os.listdir(thumb_dir):
+            if not tname.endswith(".jpg") or "-" not in tname:
+                continue
+            prefix = tname.split("-", 1)[0]
+            if len(prefix) != 64 or prefix in valid_prefixes:
+                continue
+            tp = os.path.join(thumb_dir, tname)
+            try:
+                if os.path.isfile(tp) and (now - os.stat(tp).st_mtime) > 60:
+                    os.remove(tp)
+                    removed_thumbs += 1
+            except OSError:
+                pass
+    if removed_temp or removed_media or removed_thumbs:
+        log.info("【存储回收】已清理临时下载目录 %d 项，超期媒体 %d 项，孤立缩略图 %d 项",
+                 removed_temp, removed_media, removed_thumbs)
+    return {"removed_temp": removed_temp, "removed_media": removed_media, "removed_thumbs": removed_thumbs}
 
 
 async def _keepalive_loop():

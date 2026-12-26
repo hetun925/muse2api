@@ -1,17 +1,17 @@
 {
-  "version": "1.6.31",
+  "version": "1.6.32",
   "updated_at": "2026-12-26",
   "repo": "https://github.com/hetun925/muse2api",
   "highlights": [
-    "1.6.31 第七轮全站体检、队列背压与双语体验完善：视频任务提交新增 VIDEO_TASK_LOCK 与 MAX_VIDEO_QUEUE（16）准入上限保护（队列满返回 429），并将视频冷却检查改为单次线程安全调用 store.earliest_video_cooldown()，避免并发竞态。",
-    "管理台效率提升：媒体库卡片新增一键「复制链接」按钮（自动拼完整绝对 URL）；任务记录新增「复用」按钮，一键将提示词填入接口测试页并跳转；补齐近期所有新增 UI 文案的完整英文 i18n 翻译。",
-    "1.6.30 延续：双点文件名兼容修复、子 API Key 配额重置与账号池批量查额度。",
+    "1.6.32 第八轮深度体检、安全加固与诊断/任务详情升级：config.py 全部整型环境变量改用安全解析 _env_int()（留空或非法值自动回退默认值并做下限钳制）；/v1/chat/completions 在下载参考图前优先校验子 API Key 模型权限（无权限直接 403，零外部请求）；存储清理自动回收孤立视频缩略图缓存并返回 removed_thumbs。",
+    "新增管理功能：GET /admin/diagnostics 脱敏诊断快照接口与系统设置「复制诊断报告」按钮；任务记录新增「详情」弹窗（查看完整提示词/错误/耗时/来源密钥并一键复制）与「导出 JSON」按钮；账号池新增「批量测试」按钮。",
+    "1.6.31 延续：视频队列背压上限（429）、媒体库一键复制链接、任务提示词一键复用与完整英文 i18n。",
     "配套版本：浏览器扩展 1.0.4、油猴脚本 1.1.3，更新服务即可生效。"
   ],
   "highlights_en": [
-    "1.6.31 round-7 audit, queue backpressure & full i18n: adds VIDEO_TASK_LOCK and MAX_VIDEO_QUEUE (16) admission cap on POST /v1/videos (returns 429 when full) and simplifies video cooldown checking to a single thread-safe store.earliest_video_cooldown() call.",
-    "Admin UX upgrades: adds a one-click Copy link button to Media Library tiles (copies full absolute URL); adds a Reuse button on task rows to jump prompts straight into Playground; completes English i18n entries for all recent UI additions.",
-    "Carries forward 1.6.30: double-dot media filename fix, sub-API-key quota reset, and batch quota checking.",
+    "1.6.32 round-8 deep audit & diagnostics: adds safe _env_int() parsing for all integer env vars in config.py; enforces sub-key model access in /v1/chat/completions before downloading reference images; prunes orphaned video thumbnails during storage cleanup (returns removed_thumbs).",
+    "New admin features: adds secret-free GET /admin/diagnostics endpoint and a Copy diagnostics button in Settings; adds Task Detail modal (full prompt/error/timing/API key) and Export JSON button in Tasks; adds Batch test button in Account Pool.",
+    "Carries forward 1.6.31: video queue admission cap (429), media copy-link, task prompt reuse, and full English i18n.",
     "Extension stays at 1.0.4 and userscript at 1.1.3; update the service image only."
   ]
 }

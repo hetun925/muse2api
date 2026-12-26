@@ -40,6 +40,20 @@ def _env(key: str, default: str) -> str:
     return os.environ.get(key, default)
 
 
+def _env_int(key: str, default: int, *, min_val: int | None = None) -> int:
+    raw = os.environ.get(key, "").strip()
+    if not raw:
+        val = default
+    else:
+        try:
+            val = int(raw)
+        except ValueError:
+            val = default
+    if min_val is not None:
+        val = max(min_val, val)
+    return val
+
+
 def _detect_chromium() -> str:
     """优先使用 MUSE2API_CHROMIUM；若未设置或路径不存在，则自动探测系统已安装的 Chromium/Chrome。"""
     configured = os.environ.get("MUSE2API_CHROMIUM", "").strip()
@@ -70,15 +84,15 @@ def _detect_chromium() -> str:
 class Config:
     base_dir: str = field(default_factory=lambda: _env("MUSE2API_HOME", _DEFAULT_BASE_DIR))
     host: str = field(default_factory=lambda: _env("MUSE2API_HOST", "0.0.0.0"))
-    port: int = field(default_factory=lambda: int(_env("MUSE2API_PORT", "18610")))
+    port: int = field(default_factory=lambda: _env_int("MUSE2API_PORT", 18610, min_val=1))
 
     # 浏览器
     chromium: str = field(default_factory=_detect_chromium)
-    cdp_port: int = field(default_factory=lambda: int(_env("MUSE2API_CDP_PORT", "19210")))
+    cdp_port: int = field(default_factory=lambda: _env_int("MUSE2API_CDP_PORT", 19210, min_val=1))
     home_dir: str = field(default_factory=lambda: _env("MUSE2API_HOME_DIR", os.path.expanduser("~")))
     extra_path: str = field(default_factory=lambda: _env("MUSE2API_EXTRA_PATH", "/snap/bin"))
     site_url: str = field(default_factory=lambda: _env("MUSE2API_SITE", "https://muse.ai/"))
-    login_wait: int = field(default_factory=lambda: int(_env("MUSE2API_LOGIN_WAIT", "60")))
+    login_wait: int = field(default_factory=lambda: _env_int("MUSE2API_LOGIN_WAIT", 60, min_val=1))
 
     # 浏览器 profile 根目录。
     # 踩过的坑：snap 版 chromium 受 AppArmor 约束，只能读写 $HOME 下的路径。
@@ -103,10 +117,10 @@ class Config:
                                      "https://muse.ai,https://www.muse.ai"))
 
     # 生成
-    image_timeout: int = field(default_factory=lambda: int(_env("MUSE2API_IMAGE_TIMEOUT", "240")))
-    video_timeout: int = field(default_factory=lambda: int(_env("MUSE2API_VIDEO_TIMEOUT", "600")))
-    chat_timeout: int = field(default_factory=lambda: int(_env("MUSE2API_CHAT_TIMEOUT", "300")))
-    max_concurrency: int = field(default_factory=lambda: max(1, int(_env("MUSE2API_CONCURRENCY", "8"))))
+    image_timeout: int = field(default_factory=lambda: _env_int("MUSE2API_IMAGE_TIMEOUT", 240, min_val=1))
+    video_timeout: int = field(default_factory=lambda: _env_int("MUSE2API_VIDEO_TIMEOUT", 600, min_val=1))
+    chat_timeout: int = field(default_factory=lambda: _env_int("MUSE2API_CHAT_TIMEOUT", 300, min_val=1))
+    max_concurrency: int = field(default_factory=lambda: _env_int("MUSE2API_CONCURRENCY", 8, min_val=1))
 
     # 参考图输入默认只允许调用方直接提供数据和公网 URL。
     # 仅可信单用户部署可显式设为 1 恢复服务器本地文件或私网抓取。
@@ -138,11 +152,11 @@ class Config:
 
     # 存储清理：临时下载目录默认保留 2 小时；历史媒体默认 0（永久保留，可按天数开启自动清理）
     download_temp_ttl: int = field(
-        default_factory=lambda: max(600, int(_env("MUSE2API_DOWNLOAD_TEMP_TTL", "7200"))))
+        default_factory=lambda: _env_int("MUSE2API_DOWNLOAD_TEMP_TTL", 7200, min_val=600))
     media_retention_days: int = field(
-        default_factory=lambda: max(0, int(_env("MUSE2API_MEDIA_RETENTION_DAYS", "0"))))
+        default_factory=lambda: _env_int("MUSE2API_MEDIA_RETENTION_DAYS", 0, min_val=0))
     max_tasks: int = field(
-        default_factory=lambda: max(0, int(_env("MUSE2API_MAX_TASKS", "2000"))))
+        default_factory=lambda: _env_int("MUSE2API_MAX_TASKS", 2000, min_val=0))
 
     @property
     def data_dir(self) -> str:
