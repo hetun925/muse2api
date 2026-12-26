@@ -376,6 +376,7 @@ function renderApiKeys(){
       <td><label class="switch"><input type="checkbox" data-ak-toggle="${safeId}" ${k.enabled ? 'checked' : ''}><span class="slider"></span></label></td>
       <td>
         <button type="button" class="ghost mini" data-ak-act="test" data-ak-id="${safeId}">测试</button>
+        ${(k.daily_limit > 0 || k.daily_count > 0 || k.rpm_limit > 0) ? `<button type="button" class="ghost mini" data-ak-act="reset" data-ak-id="${safeId}">重置配额</button>` : ''}
         <button type="button" class="ghost mini" data-ak-act="edit" data-ak-id="${safeId}">编辑</button>
         <button type="button" class="danger mini" data-ak-act="del" data-ak-id="${safeId}">删除</button>
       </td>
@@ -399,6 +400,8 @@ $('apiKeyBody')?.addEventListener('click', (e) => {
     }
   } else if (act === 'test') {
     testApiKey(kid);
+  } else if (act === 'reset') {
+    resetApiKeyUsage(kid);
   } else if (act === 'edit') {
     openApiKeyDialog(kid);
   } else if (act === 'del') {
@@ -531,6 +534,16 @@ async function testApiKey(kid){
   }catch(e){
     toast(`✗ 测试失败：${e.message}`, 'bad');
   }
+}
+
+async function resetApiKeyUsage(kid){
+  const hit = _apiKeys.find(x => x.id === kid);
+  if (!confirm(`确定重置 API Key「${hit ? hit.name : kid}」的今日配额与限流计数？`)) return;
+  try{
+    await api('/admin/apikeys/' + encodeURIComponent(kid) + '/reset-usage', {method:'POST'});
+    toast('已重置今日配额与 RPM 计数', 'ok');
+    loadApiKeys();
+  }catch(e){ toast('重置失败：' + e.message, 'bad'); }
 }
 
 async function deleteApiKey(kid){

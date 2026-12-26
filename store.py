@@ -988,6 +988,19 @@ class Store:
                 return True
             return False
 
+    def reset_api_key_daily(self, kid: str) -> dict | None:
+        with _LOCK:
+            now = int(time.time())
+            today = time.strftime("%Y-%m-%d", time.localtime(now))
+            for k in self.api_keys:
+                if k.get("id") == kid:
+                    k["daily_date"] = today
+                    k["daily_count"] = 0
+                    k["updated_at"] = now
+                    _write(self._api_keys_file, self.api_keys)
+                    return dict(k)
+            return None
+
     def touch_api_key(self, kid: str, enforce_daily: bool = True) -> tuple[bool, int]:
         """Record one API key call and enforce optional daily_limit.
         Returns (allowed, daily_limit)."""

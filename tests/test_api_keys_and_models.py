@@ -234,10 +234,16 @@ class ApiKeysAndModelsTests(unittest.TestCase):
             "name": "Daily", "key": "daily-limited-1234", "daily_limit": 1,
         }).encode()))
         self.assertEqual(st, 200, body)
+        daily_kid = json.loads(body)["api_key"]["id"]
         with patch.object(app.threading, "Thread"):
             img_payload = json.dumps({"prompt": "dog", "model": "muse-image"}).encode()
             self.assertEqual(asyncio.run(_req("POST", "/v1/images/tasks", _auth("daily-limited-1234"), img_payload))[0], 202)
             self.assertEqual(asyncio.run(_req("POST", "/v1/images/tasks", _auth("daily-limited-1234"), img_payload))[0], 429)
+            # Reset usage clears daily count and RPM buckets
+            st_rst, body_rst = asyncio.run(_req("POST", f"/admin/apikeys/{daily_kid}/reset-usage", _auth("master-key-1234")))
+            self.assertEqual(st_rst, 200, body_rst)
+            self.assertEqual(json.loads(body_rst)["api_key"]["daily_count"], 0)
+            self.assertEqual(asyncio.run(_req("POST", "/v1/images/tasks", _auth("daily-limited-1234"), img_payload))[0], 202)
 
     def test_idempotency_key_isolated_per_api_key(self):
         with patch.object(app.threading, "Thread") as mock_thread:

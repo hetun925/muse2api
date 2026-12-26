@@ -270,10 +270,10 @@ class HealthCheckRegressionTests(unittest.TestCase):
         self.assertTrue(data["truncated"])
         self.assertEqual(len(data["tasks"]), 1)
 
-    def test_version_json_is_1_6_29(self):
+    def test_version_json_is_1_6_30(self):
         ver = json.loads((ROOT / "version.json").read_text(encoding="utf-8"))["version"]
-        self.assertEqual(ver, "1.6.29")
-        self.assertEqual(app._runtime_app_version(), "1.6.29")
+        self.assertEqual(ver, "1.6.30")
+        self.assertEqual(app._runtime_app_version(), "1.6.30")
 
     def test_clear_all_video_cooldowns_endpoint(self):
         with tempfile.TemporaryDirectory() as td:
@@ -302,7 +302,7 @@ class HealthCheckRegressionTests(unittest.TestCase):
         ))
         self.assertEqual(status, 200)
         data = json.loads(body)
-        self.assertEqual(data["version"], "1.6.29")
+        self.assertEqual(data["version"], "1.6.30")
         self.assertIn("uptime_sec", data)
         self.assertIn("concurrency", data)
         self.assertIn("active_tasks", data)
@@ -448,6 +448,44 @@ class HealthCheckRegressionTests(unittest.TestCase):
             "imgModel",
             "vidModel",
             "fmtDateLocal",
+        ):
+            self.assertIn(needle, admin_html)
+
+    def test_safe_media_path_allows_double_dot_and_blocks_traversal(self):
+        with tempfile.TemporaryDirectory() as td:
+            fake_cfg = type("Cfg", (), {"media_dir": td})()
+            with patch.object(app, "CFG", fake_cfg):
+                ok_path = app._safe_media_path("clip..final.mp4")
+                self.assertTrue(ok_path.endswith("clip..final.mp4"))
+                for bad in ("..", "../a.mp4", ".hidden.mp4", "a/b.mp4", "a\\b.mp4"):
+                    with self.assertRaises(app.HTTPException) as ctx:
+                        app._safe_media_path(bad)
+                    self.assertEqual(ctx.exception.status_code, 400, bad)
+
+    def test_delete_account_clears_proxy_receipt(self):
+        with tempfile.TemporaryDirectory() as td:
+            cfg = type("Cfg", (), {
+                "accounts_file": os.path.join(td, "accounts.json"),
+                "tasks_file": os.path.join(td, "tasks.json"),
+            })()
+            st = Store(cfg)
+            acc = st.add_account({"hatch_sess": "s1"}, "del-me")
+            app._PROXY_TEST_RECEIPTS[acc["id"]] = {"ts": time.time()}
+            with patch.object(app, "store", st):
+                status, _, _ = asyncio.run(_asgi_request(
+                    "DELETE", f"/admin/accounts/{acc['id']}",
+                    headers={"Authorization": "Bearer hc-test-key"},
+                ))
+            self.assertEqual(status, 200)
+            self.assertNotIn(acc["id"], app._PROXY_TEST_RECEIPTS)
+
+    def test_round6_ui_features_present(self):
+        admin_html = (ROOT / "admin.html").read_text(encoding="utf-8")
+        for needle in (
+            "btnQuotaAll",
+            "queryAllQuotas",
+            "resetApiKeyUsage",
+            "_poolRenderDeferred",
         ):
             self.assertIn(needle, admin_html)
 

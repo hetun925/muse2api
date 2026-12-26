@@ -135,7 +135,11 @@ async function loadPool(){
       clearCoolBtn.style.display = coolingCount > 0 ? '' : 'none';
       clearCoolBtn.textContent = (LANG === 'en' ? `Clear all cooldowns (${coolingCount})` : `解除全部冷却 (${coolingCount})`);
     }
-    renderPool();
+    if (document.querySelector('#poolBody .more-menu.open')) {
+      _poolRenderDeferred = true;
+    } else {
+      renderPool();
+    }
     if (typeof renderApiKeys === 'function') renderApiKeys();
   }catch(e){
     $('poolBody').innerHTML = authOK === false
@@ -168,9 +172,11 @@ function bindPoolActions(){
   });
 }
 
+let _poolRenderDeferred = false;
+
 async function clearCooldown(aid){
   try{
-    await api(`/admin/accounts/${aid}/clear-cooldown`, {method:'POST'});
+    await api(`/admin/accounts/${encodeURIComponent(aid)}/clear-cooldown`, {method:'POST'});
     toast('已解除该账号的视频冷却', 'ok');
     loadPool();
   }catch(e){
@@ -180,6 +186,10 @@ async function clearCooldown(aid){
 function closeRowMenus(){
   document.querySelectorAll('.more-menu.open').forEach(m => m.classList.remove('open'));
   document.querySelectorAll('.more-trigger[aria-expanded="true"]').forEach(b => b.setAttribute('aria-expanded', 'false'));
+  if (_poolRenderDeferred) {
+    _poolRenderDeferred = false;
+    renderPool();
+  }
 }
 function toggleRowMenu(ev, btn){
   ev.stopPropagation();
@@ -425,6 +435,31 @@ async function keepaliveOne(id){
     toast(r.ok ? `✓ 账号保活成功，新到期时间已更新` : `✗ 保活失败: ${r.error||'未知错误'}`, r.ok ? 'ok' : 'bad');
     loadPool();
   }catch(e){ toast('保活失败：' + e.message, 'bad'); }
+}
+
+async function queryAllQuotas(){
+  const list = accounts.filter(a => a.enabled);
+  if (!list.length) return toast('没有已启用的账号', 'warn');
+  const btn = $('btnQuotaAll');
+  const origTxt = btn ? btn.textContent : '';
+  if (btn) btn.disabled = true;
+  let okCount = 0, failCount = 0;
+  try{
+    for (let i = 0; i < list.length; i++){
+      const a = list[i];
+      if (btn) btn.textContent = `查额度 ${i + 1}/${list.length}…`;
+      try{
+        await api(`/admin/accounts/${encodeURIComponent(a.id)}/quota`, {method:'POST'});
+        okCount++;
+      }catch(_){
+        failCount++;
+      }
+    }
+    toast(`批量查额度完成：成功 ${okCount} 个${failCount ? `，失败 ${failCount} 个` : ''}`, failCount ? 'warn' : 'ok');
+    loadPool();
+  }finally{
+    if (btn) { btn.disabled = false; btn.textContent = origTxt || '批量查额度'; }
+  }
 }
 
 async function keepaliveAll(){

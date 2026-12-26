@@ -135,9 +135,9 @@ CFG.ensure_dirs()
 def _runtime_app_version() -> str:
     try:
         with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "version.json"), encoding="utf-8") as handle:
-            return str(json.load(handle).get("version") or "1.6.29")
+            return str(json.load(handle).get("version") or "1.6.30")
     except Exception:
-        return "1.6.29"
+        return "1.6.30"
 
 
 _SERVER_STARTED_AT = time.time()
@@ -3192,7 +3192,7 @@ async def anthropic_messages(req: AnthropicMessagesRequest, response: Response =
 
 def _safe_media_path(name: str) -> str:
     if (not isinstance(name, str) or not name or "/" in name or "\\" in name
-            or ".." in name or "\x00" in name or name.startswith(".")):
+            or name in (".", "..") or "\x00" in name or name.startswith(".")):
         raise HTTPException(400, "非法文件名")
     candidate = os.path.join(CFG.media_dir, name)
     if os.path.islink(candidate):
@@ -3800,6 +3800,16 @@ def remove_apikey(kid: str, _=Depends(auth)):
     with _API_KEY_RPM_LOCK:
         _API_KEY_RPM_BUCKETS.pop(kid, None)
     return {"ok": True, "deleted": kid}
+
+
+@app.post("/admin/apikeys/{kid}/reset-usage")
+def reset_apikey_usage(kid: str, _=Depends(auth)):
+    item = store.reset_api_key_daily(kid)
+    if not item:
+        raise HTTPException(404, "API Key 不存在")
+    with _API_KEY_RPM_LOCK:
+        _API_KEY_RPM_BUCKETS.pop(kid, None)
+    return {"ok": True, "api_key": _public_apikey(item)}
 
 
 def _persist_env(key: str, value: str):
