@@ -26,7 +26,7 @@ def main():
         "MUSE2API_KEEPALIVE_DISABLED_ACCOUNTS", "MUSE2API_REF_IMAGE_LOCAL_FILES",
         "MUSE2API_REF_IMAGE_PRIVATE_FETCH", "MUSE2API_ESTIMATE_USAGE",
         "MUSE2API_TOOL_PROTOCOL", "MUSE2API_DOWNLOAD_TEMP_TTL",
-        "MUSE2API_MEDIA_RETENTION_DAYS",
+        "MUSE2API_MEDIA_RETENTION_DAYS", "MUSE2API_MAX_TASKS",
     ):
         assert f"{env_key}=${{{env_key}:-" in compose, f"Compose must forward {env_key} from .env"
     assert "${MUSE2API_PORT:-18610}:18610" in compose, "Compose host port must be configurable via MUSE2API_PORT"

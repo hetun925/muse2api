@@ -1,17 +1,17 @@
 {
-  "version": "1.6.26",
+  "version": "1.6.27",
   "updated_at": "2026-12-26",
   "repo": "https://github.com/hetun925/muse2api",
   "highlights": [
-    "1.6.26 子密钥限流/配额/过期控制与第三轮全站体检：多 API Key 新增每分钟限流（rpm_limit，超限返回 429 与 Retry-After）、每日调用上限（daily_limit，跨天自动重置）与过期时间（expires_at，过期返回 403）；管理台新增一键「测试」子密钥实际可用模型清单与「配置」复制（BASE_URL + API_KEY），可直接粘贴至无限画布等客户端。",
-    "任务自动清理与多租户安全修复：新增 MUSE2API_MAX_TASKS（默认 2000，0=不限）在创建任务时自动清理最早的已完结记录（不删排队/运行中任务）；异步生图 Idempotency-Key 改为按 API Key 隔离防跨密钥碰撞；/admin/status 活跃任务数改为精确全量统计；修复编辑子密钥时已删除绑定账号被静默移除导致权限放宽的风险；修复账号池与子密钥列表首次加载竞态。",
-    "1.6.25 延续：丰富 GET /v1/models 与 GET /v1/models/{model_id} 模型能力元数据、自定义主密钥与多 API Key 账号/模型权限隔离。",
+    "1.6.27 第四轮全站体检、任务/存储清理与文档更新：任务记录新增「清理失败记录」按钮与接口参数（POST /admin/tasks/clear 支持 only_failed=true，保留排队/运行/成功记录）并展示调用来源子 API Key 徽章；系统设置页新增「清理临时缓存」按钮与接口（POST /admin/storage/cleanup）。",
+    "可靠性与配置一致性修复：docker-compose.yml 补齐 MUSE2API_MAX_TASKS 环境变量透传；DELETE /admin/accounts/{aid} 增加繁忙账号保护（运行中返回 409）并同步清理 _last_http_renew 缓存；全面更新内置「接入文档」页签，补齐 5 个模型能力发现、Anthropic 视觉接口、completed 状态与多密钥/清理管理接口。",
+    "1.6.26 延续：子密钥 RPM 限流/每日配额/过期控制、一键测试与配置复制、任务历史自动裁剪与 Idempotency-Key 多租户隔离。",
     "配套版本：浏览器扩展 1.0.4、油猴脚本 1.1.3，更新服务即可生效。"
   ],
   "highlights_en": [
-    "1.6.26 per-key quotas, live key testing & round-3 audit: adds per-key sliding-window RPM rate limits (429 + Retry-After), daily call quotas (auto-resetting at midnight) and expiration dates (403); adds one-click live /v1/models testing and BASE_URL+API_KEY config copy for Infinite Canvas and OpenAI-compatible clients.",
-    "Task auto-pruning & multi-tenant fixes: adds MUSE2API_MAX_TASKS (default 2000, 0=unlimited) pruning oldest terminal tasks without touching queued/processing jobs; scopes image Idempotency-Key hashes per API key; fixes active_tasks count via full locked scan; preserves deleted bound-account IDs in the key editor so edits never silently widen access; fixes initial loadPool/renderApiKeys race.",
-    "Carries forward 1.6.25: rich /v1/models capability metadata, custom master key and multi-API-key account/model scoping.",
+    "1.6.27 round-4 audit, cleanup tools & updated docs: adds a Clear Failed Tasks button and only_failed=true option on POST /admin/tasks/clear (preserving active and completed records), plus originating API Key badges on task rows; adds POST /admin/storage/cleanup and a Clean Temp Cache button in Settings.",
+    "Reliability & config fixes: forwards MUSE2API_MAX_TASKS in docker-compose.yml; guards DELETE /admin/accounts/{aid} against deleting busy accounts (409) and clears _last_http_renew cache; refreshes the in-app Docs tab with all 5 models, /v1/models capability discovery, Anthropic vision, completed status and new admin endpoints.",
+    "Carries forward 1.6.26: per-key RPM/daily/expiry quotas, live key test & config copy, task auto-pruning and scoped Idempotency-Key isolation.",
     "Extension stays at 1.0.4 and userscript at 1.1.3; update the service image only."
   ]
 }

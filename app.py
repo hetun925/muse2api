@@ -135,9 +135,9 @@ CFG.ensure_dirs()
 def _runtime_app_version() -> str:
     try:
         with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "version.json"), encoding="utf-8") as handle:
-            return str(json.load(handle).get("version") or "1.6.26")
+            return str(json.load(handle).get("version") or "1.6.27")
     except Exception:
-        return "1.6.26"
+        return "1.6.27"
 
 
 _SERVER_STARTED_AT = time.time()
@@ -3401,11 +3401,15 @@ def test_account_proxy(aid: str, req: ProxyTestRequest | None = None, _=Depends(
 
 @app.delete("/admin/accounts/{aid}")
 def del_account(aid: str, _=Depends(auth)):
-    ok = store.delete_account(aid)
-    if not ok:
-        raise HTTPException(404, "账号不存在")
     with ACCOUNT_POOL.cond:
+        if aid in ACCOUNT_POOL.busy_accounts:
+            raise HTTPException(409, "账号正在执行任务或检测，请稍后再删除")
+        ok = store.delete_account(aid)
+        if not ok:
+            raise HTTPException(404, "账号不存在")
         _PROXY_TEST_RECEIPTS.pop(aid, None)
+        if hasattr(engine, "_last_http_renew"):
+            engine._last_http_renew.pop(aid, None)
     return {"deleted": True, "id": aid}
 
 
@@ -3861,12 +3865,21 @@ def del_task(tid: str, _=Depends(auth)):
 
 @app.post("/admin/tasks/clear")
 def clear_tasks(payload: Any = Body(default=None), _=Depends(auth)):
+    only_failed = bool(payload.get("only_failed")) if isinstance(payload, dict) else False
+    if only_failed:
+        return {"removed": store.clear_tasks(only_failed=True)}
     keep_raw = payload.get("keep", 0) if isinstance(payload, dict) else 0
     try:
         keep = max(0, int(keep_raw or 0))
     except (TypeError, ValueError):
         raise HTTPException(400, "keep 必须是非负整数") from None
     return {"removed": store.clear_tasks(keep)}
+
+
+@app.post("/admin/storage/cleanup")
+async def trigger_storage_cleanup(_=Depends(auth)):
+    res = await asyncio.to_thread(_cleanup_storage_sync)
+    return {"ok": True, **res}
 
 
 @app.get("/admin/media")

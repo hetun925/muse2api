@@ -149,6 +149,23 @@ function taskDuration(task) {
 }
 
 
+async function runStorageCleanup(){
+  const btn = $('btnStorageCleanup');
+  if (btn) btn.disabled = true;
+  try{
+    const r = await api('/admin/storage/cleanup', {method: 'POST'});
+    toast(LANG === 'en'
+      ? `Cleaned ${r.removed_temp || 0} temp item(s), ${r.removed_media || 0} expired media file(s)`
+      : `已清理临时缓存 ${r.removed_temp || 0} 项，超期媒体 ${r.removed_media || 0} 项`, 'ok');
+    loadStatus();
+    if (typeof loadMedia === 'function') loadMedia();
+  }catch(e){
+    toast('清理失败：' + e.message, 'bad');
+  }finally{
+    if (btn) btn.disabled = false;
+  }
+}
+
 function fmtUptime(sec){
   const s = Math.max(0, Math.floor(Number(sec) || 0));
   const d = Math.floor(s / 86400);

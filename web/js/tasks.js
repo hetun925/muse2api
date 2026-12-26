@@ -104,6 +104,10 @@ function renderTasks(){
               : norm === 'processing' ? 'info' : 'warn';
     const accountLabel = accounts.find(a => a.id === item.account)?.label;
     const accountText = accountLabel ? accountLabel + ' (' + item.account + ')' : item.account;
+    const akObj = (item.api_key_id && typeof _apiKeys !== 'undefined' && Array.isArray(_apiKeys))
+      ? _apiKeys.find(k => k.id === item.api_key_id) : null;
+    const akBadge = item.api_key_id
+      ? ` <span class="badge mute" title="API Key">${esc(akObj ? akObj.name : item.api_key_id)}</span>` : '';
     let out = '—';
     if (item.result && item.result.url){
       const rawUrl = String(item.result.url);
@@ -116,7 +120,7 @@ function renderTasks(){
       ? '<span class="badge info">视频</span>'
       : '<span class="badge purple">图片</span>';
     return `<tr>
-      <td class="mono"><b style="color:var(--text)">${esc(item.id)}</b>${item.account ? `<br><small>${esc(accountText)} · #${item.attempt || 1}</small>` : ''}</td>
+      <td class="mono"><b style="color:var(--text)">${esc(item.id)}</b>${akBadge}${item.account ? `<br><small>${esc(accountText)} · #${item.attempt || 1}</small>` : ''}</td>
       <td>${kindBadge}</td>
       <td><span class="ellip" title="${esc(item.prompt)}">${esc(item.prompt)}</span></td>
       <td><span class="badge ${cls}">${esc(item.status)}</span></td>
@@ -170,6 +174,14 @@ async function loadTasks(){
 async function delTask(id){
   try{ await api('/admin/tasks/' + encodeURIComponent(id), {method:'DELETE'}); loadTasks(); }
   catch(e){ toast('删除失败：' + e.message, 'bad'); }
+}
+async function clearFailedTasks(){
+  if (!confirm(LANG === 'en' ? 'Remove all failed task records?' : '确定清理所有失败的任务记录？（排队、处理中及已完成记录会保留）')) return;
+  try{
+    const r = await api('/admin/tasks/clear', {method:'POST', body: JSON.stringify({only_failed: true})});
+    toast(LANG === 'en' ? `Removed ${r.removed} failed record(s)` : `已清理 ${r.removed} 条失败记录`, 'ok');
+    loadTasks();
+  }catch(e){ toast('清理失败：' + e.message, 'bad'); }
 }
 async function clearTasks(){
   if (!confirm('确定清空全部任务记录？（已生成的媒体文件不会被删除）')) return;

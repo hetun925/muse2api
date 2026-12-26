@@ -870,8 +870,14 @@ class Store:
                 return True
             return False
 
-    def clear_tasks(self, keep: int = 0) -> int:
+    def clear_tasks(self, keep: int = 0, only_failed: bool = False) -> int:
         with _LOCK:
+            if only_failed:
+                removed = sum(1 for t in self.tasks.values() if t.get("status") == "failed")
+                if removed:
+                    self.tasks = {k: v for k, v in self.tasks.items() if v.get("status") != "failed"}
+                    _write(self.cfg.tasks_file, self.tasks)
+                return removed
             items = sorted(self.tasks.values(),
                            key=lambda t: t.get("created_at") or 0, reverse=True)
             keep_ids = {t["id"] for t in items[:keep]}

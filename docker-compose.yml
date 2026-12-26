@@ -1,7 +1,7 @@
 services:
   muse2api:
     build: .
-    image: ${MUSE2API_IMAGE:-ghcr.io/hetun925/muse2api:1.6.26}
+    image: ${MUSE2API_IMAGE:-ghcr.io/hetun925/muse2api:1.6.27}
     container_name: muse2api
     init: true
     restart: always
@@ -30,6 +30,7 @@ services:
       - MUSE2API_TOOL_PROTOCOL=${MUSE2API_TOOL_PROTOCOL:-0}
       - MUSE2API_DOWNLOAD_TEMP_TTL=${MUSE2API_DOWNLOAD_TEMP_TTL:-7200}
       - MUSE2API_MEDIA_RETENTION_DAYS=${MUSE2API_MEDIA_RETENTION_DAYS:-0}
+      - MUSE2API_MAX_TASKS=${MUSE2API_MAX_TASKS:-2000}
       - GITHUB_PROXY_PREFIX=${GITHUB_PROXY_PREFIX:-}
       - GITHUB_UPDATE_PROXY=${GITHUB_UPDATE_PROXY:-}
       - MUSE2API_GITHUB_TIMEOUT=${MUSE2API_GITHUB_TIMEOUT:-12}

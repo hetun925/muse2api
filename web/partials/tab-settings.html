@@ -75,6 +75,9 @@
           <div style="padding:10px 12px;border:1px solid var(--line);border-radius:9px;background:var(--bg2)"><div style="font-size:11px;color:var(--muted)">活跃任务</div><div id="rtActiveTasks" class="mono" style="font-size:15px;font-weight:600;margin-top:2px">—</div></div>
           <div style="padding:10px 12px;border:1px solid var(--line);border-radius:9px;background:var(--bg2)"><div style="font-size:11px;color:var(--muted)">媒体占用</div><div id="rtMediaBytes" class="mono" style="font-size:15px;font-weight:600;margin-top:2px">—</div></div>
         </div>
+        <div style="margin-top:12px;display:flex;gap:8px;align-items:center">
+          <button type="button" class="ghost mini" id="btnStorageCleanup" onclick="runStorageCleanup()">清理临时缓存</button>
+        </div>
       </div>
 
       <div class="card" id="multiApiKeyPanel" style="grid-column:1 / -1">

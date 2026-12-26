@@ -191,6 +191,8 @@ const I18N_EN = {
   "RPM 限流（0=不限）": "RPM limit (0=unlimited)",
   "每日限额（0=不限）": "Daily limit (0=unlimited)",
   "过期日期（留空永久）": "Expires on (blank=never)",
+  "清理失败记录": "Clear failed",
+  "清理临时缓存": "Clean temp cache",
   "⚡ 一键保活所有账号": "⚡ Keep all accounts alive now",
   "标签": "Label",
   "账号 ID": "Account ID",

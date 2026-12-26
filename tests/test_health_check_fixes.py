@@ -270,10 +270,10 @@ class HealthCheckRegressionTests(unittest.TestCase):
         self.assertTrue(data["truncated"])
         self.assertEqual(len(data["tasks"]), 1)
 
-    def test_version_json_is_1_6_26(self):
+    def test_version_json_is_1_6_27(self):
         ver = json.loads((ROOT / "version.json").read_text(encoding="utf-8"))["version"]
-        self.assertEqual(ver, "1.6.26")
-        self.assertEqual(app._runtime_app_version(), "1.6.26")
+        self.assertEqual(ver, "1.6.27")
+        self.assertEqual(app._runtime_app_version(), "1.6.27")
 
     def test_clear_all_video_cooldowns_endpoint(self):
         with tempfile.TemporaryDirectory() as td:
@@ -302,7 +302,7 @@ class HealthCheckRegressionTests(unittest.TestCase):
         ))
         self.assertEqual(status, 200)
         data = json.loads(body)
-        self.assertEqual(data["version"], "1.6.26")
+        self.assertEqual(data["version"], "1.6.27")
         self.assertIn("uptime_sec", data)
         self.assertIn("concurrency", data)
         self.assertIn("active_tasks", data)
@@ -362,6 +362,61 @@ class HealthCheckRegressionTests(unittest.TestCase):
         self.assertIn('id="poolFilter"', pool_html)
         self.assertIn('id="btnClearAllCooldowns"', pool_html)
         self.assertIn('id="rtUptime"', settings_html)
+
+    def test_clear_only_failed_tasks_preserves_other_states(self):
+        with tempfile.TemporaryDirectory() as td:
+            cfg = type("Cfg", (), {
+                "accounts_file": os.path.join(td, "accounts.json"),
+                "tasks_file": os.path.join(td, "tasks.json"),
+            })()
+            st = Store(cfg)
+            t_ok = st.create_task("image", "ok")
+            st.update_task(t_ok["id"], status="completed")
+            t_run = st.create_task("video", "run")
+            st.update_task(t_run["id"], status="processing")
+            t_fail = st.create_task("image", "fail")
+            st.update_task(t_fail["id"], status="failed")
+            with patch.object(app, "store", st):
+                status, _, body = asyncio.run(_asgi_request(
+                    "POST", "/admin/tasks/clear",
+                    headers={"Authorization": "Bearer hc-test-key", "Content-Type": "application/json"},
+                    body=json.dumps({"only_failed": True}).encode(),
+                ))
+            self.assertEqual(status, 200)
+            self.assertEqual(json.loads(body), {"removed": 1})
+            self.assertNotIn(t_fail["id"], st.tasks)
+            self.assertIn(t_ok["id"], st.tasks)
+            self.assertIn(t_run["id"], st.tasks)
+
+    def test_storage_cleanup_endpoint(self):
+        with patch.object(app, "_cleanup_storage_sync", return_value={"removed_temp": 2, "removed_media": 1}):
+            status, _, body = asyncio.run(_asgi_request(
+                "POST", "/admin/storage/cleanup",
+                headers={"Authorization": "Bearer hc-test-key"},
+            ))
+        self.assertEqual(status, 200)
+        self.assertEqual(json.loads(body), {"ok": True, "removed_temp": 2, "removed_media": 1})
+
+    def test_delete_busy_account_returns_409(self):
+        with tempfile.TemporaryDirectory() as td:
+            cfg = type("Cfg", (), {
+                "accounts_file": os.path.join(td, "accounts.json"),
+                "tasks_file": os.path.join(td, "tasks.json"),
+            })()
+            st = Store(cfg)
+            acc = st.add_account({"hatch_sess": "s1"}, "busy")
+            with patch.object(app, "store", st):
+                with app.ACCOUNT_POOL.cond:
+                    app.ACCOUNT_POOL.busy_accounts.add(acc["id"])
+                try:
+                    status, _, _ = asyncio.run(_asgi_request(
+                        "DELETE", f"/admin/accounts/{acc['id']}",
+                        headers={"Authorization": "Bearer hc-test-key"},
+                    ))
+                finally:
+                    with app.ACCOUNT_POOL.cond:
+                        app.ACCOUNT_POOL.busy_accounts.discard(acc["id"])
+            self.assertEqual(status, 409)
 
 
 if __name__ == "__main__":

@@ -7,20 +7,19 @@
         <br>BASE URL：<code id="dBase">—</code>
       </div>
 
-      <h4>1. 可用模型</h4>
+      <h4>1. 可用模型与能力发现</h4>
       <div class="tblwrap"><table>
-        <thead><tr><th>模型 ID</th><th>用途</th><th>接口</th></tr></thead>
+        <thead><tr><th>模型 ID</th><th>类型 / 用途</th><th>接口</th></tr></thead>
         <tbody>
-          <tr><td class="mono">muse-spark</td><td>文本 / 代码对话（支持流式）</td><td class="mono">POST /v1/chat/completions<br>POST /v1/responses</td></tr>
-          <tr><td class="mono">muse-image</td><td>文生图 / 图像编辑</td><td class="mono">POST /v1/images/generations</td></tr>
-          <tr><td class="mono">muse-video</td><td>文生视频 / 图生视频</td><td class="mono">POST /v1/videos → GET /v1/videos/{id}</td></tr>
+          <tr><td class="mono">muse-spark</td><td>chat · 文本 / 代码 / 多模态看图对话（支持流式）</td><td class="mono">POST /v1/chat/completions<br>POST /v1/responses<br>POST /v1/messages</td></tr>
+          <tr><td class="mono">muse-image</td><td>image · 文生图 / 图像编辑 / 多图参考</td><td class="mono">POST /v1/images/generations<br>POST /v1/images/edits<br>POST /v1/images/tasks</td></tr>
+          <tr><td class="mono">muse-image-2.0</td><td>image · Muse Image 2（文字渲染更优）</td><td class="mono">POST /v1/images/generations<br>POST /v1/images/edits</td></tr>
+          <tr><td class="mono">muse-video</td><td>video · 文生视频 / 图生视频 / 音画同步</td><td class="mono">POST /v1/videos → GET /v1/videos/{id}</td></tr>
+          <tr><td class="mono">muse-video-2.0</td><td>video · Muse Video 2（4–30s，6 种画幅，编辑/续拍）</td><td class="mono">POST /v1/videos → GET /v1/videos/{id}</td></tr>
         </tbody>
       </table></div>
       <div class="hint" style="margin-top:6px" data-i18n="models-hint">
-        这三个就是 Muse 系列的真实能力：<b>Muse Spark</b>（语言 / 代码）、<b>Muse Image</b>（生图）、
-        <b>Muse Video</b>（生视频）。muse.ai 网页是自动路由的 agent、界面没有模型选择器，
-        所以 <code>model</code> 字段只用于兼容下游 —— 传 <code>gpt-4o</code>、
-        <code>claude-sonnet-4</code>、<code>dall-e-3</code> 等常见名字会自动映射到对应能力。
+        调用 <code>GET /v1/models</code> 或 <code>GET /v1/models/{model_id}</code> 可获取完整模型类型、<code>capabilities</code>、支持画幅/时长与可用接口（无限画布等客户端可自动识别），且按当前 API Key 权限自动过滤。传 <code>gpt-4o</code>、<code>claude-sonnet-4</code>、<code>dall-e-3</code> 等常见别名会自动映射。
       </div>
 
       <h4>2. 对话 / 写代码</h4>
@@ -57,7 +56,7 @@ curl -X POST <span class="s">"BASE/v1/videos"</span> \
 
 <span class="c"># ② 轮询结果</span>
 curl <span class="s">"BASE/v1/videos/task_xxx"</span> -H <span class="s">"Authorization: Bearer $MUSE2API_KEY"</span>
-<span class="c"># → {"status":"succeeded","result":{"url":"/v1/media/xxx.mp4"}}</span></pre>
+<span class="c"># → {"status":"completed","result":{"url":"/v1/media/xxx.mp4"}}</span></pre>
 
       <h4>5. Python（openai SDK 兼容）</h4>
       <pre class="code"><span class="cp" onclick="cp(this)">复制</span><span class="k">from</span> openai <span class="k">import</span> OpenAI
@@ -76,7 +75,7 @@ t = requests.post(<span class="s">"BASE/v1/videos"</span>, json={<span class="s"
 <span class="k">while</span> <span class="k">True</span>:
     s = requests.get(<span class="s">f"BASE/v1/videos/{t['id']}"</span>,
                      headers={<span class="s">"Authorization"</span>:<span class="s">"Bearer m2a_..."</span>}).json()
-    <span class="k">if</span> s[<span class="s">"status"</span>] <span class="k">in</span> (<span class="s">"succeeded"</span>,<span class="s">"failed"</span>): <span class="k">break</span>
+    <span class="k">if</span> s[<span class="s">"status"</span>] <span class="k">in</span> (<span class="s">"completed"</span>,<span class="s">"succeeded"</span>,<span class="s">"failed"</span>): <span class="k">break</span>
     time.sleep(<span class="s">5</span>)
 <span class="k">print</span>(s)</pre>
 
@@ -95,6 +94,12 @@ t = requests.post(<span class="s">"BASE/v1/videos"</span>, json={<span class="s"
           <tr><td class="mono">GET</td><td class="mono">/admin/tasks</td><td>任务记录</td></tr>
           <tr><td class="mono">GET</td><td class="mono">/admin/media</td><td>媒体库列表</td></tr>
           <tr><td class="mono">POST</td><td class="mono">/admin/media/delete</td><td>批量删除媒体文件</td></tr>
+          <tr><td class="mono">PUT</td><td class="mono">/admin/apikey</td><td>自定义管理员主 API Key</td></tr>
+          <tr><td class="mono">GET / POST</td><td class="mono">/admin/apikeys</td><td>列出或新建带权限隔离的子 API Key</td></tr>
+          <tr><td class="mono">PATCH / DELETE</td><td class="mono">/admin/apikeys/{id}</td><td>编辑限流/配额/过期/模型/账号或删除子密钥</td></tr>
+          <tr><td class="mono">POST</td><td class="mono">/admin/accounts/clear-cooldowns</td><td>一键解除全部视频冷却</td></tr>
+          <tr><td class="mono">POST</td><td class="mono">/admin/tasks/clear</td><td>清空任务（传 <code>{"only_failed":true}</code> 仅清失败）</td></tr>
+          <tr><td class="mono">POST</td><td class="mono">/admin/storage/cleanup</td><td>手动清理临时下载缓存与超期媒体</td></tr>
         </tbody>
       </table></div>
 
