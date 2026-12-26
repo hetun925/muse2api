@@ -17,7 +17,7 @@ def main():
     assert f"muse2api:{version}" in compose, f"Compose default image must match version.json {version}"
     assert not re.search(r"^version:", compose, re.M), "Compose top-level version field is obsolete"
     assert "MUSE2API_REPOSITORY=${MUSE2API_REPOSITORY:-hetun925/muse2api}" in compose
-    assert "MUSE2API_MANAGED_DEPLOYMENT=${MUSE2API_MANAGED_DEPLOYMENT:-1}" in compose
+    assert "MUSE2API_MANAGED_DEPLOYMENT=${MUSE2API_MANAGED_DEPLOYMENT:-0}" in compose
     assert "./data/profiles:/root/muse2api-profiles" in compose
     assert f"ghcr.io/hetun925/muse2api:{version}" in readme, "README image tag must match version.json"
     for env_key in (

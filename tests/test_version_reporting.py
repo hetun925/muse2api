@@ -141,5 +141,57 @@ class VersionReportingTests(unittest.TestCase):
             app._check_update_sync(force=True)
         self.assertTrue(all(not u.startswith('https://gh-proxy.test/') for u,_ in seen),seen)
 
+    def test_remote_version_falls_back_to_github_contents_api(self):
+        import base64
+        payload_json = json.dumps({'version': '1.6.33', 'highlights': ['fallback ok']})
+        b64_content = base64.b64encode(payload_json.encode('utf-8')).decode('ascii')
+
+        def get(url, **kwargs):
+            if 'raw.githubusercontent.com' in url:
+                raise ConnectionError('raw blocked')
+            if '/contents/version.json' in url:
+                return SimpleNamespace(
+                    status_code=200,
+                    raise_for_status=lambda: None,
+                    json=lambda: {'content': b64_content},
+                )
+            return SimpleNamespace(
+                status_code=200,
+                raise_for_status=lambda: None,
+                json=lambda: [{'sha': 'b' * 40, 'commit': {'message': 'release', 'committer': {'date': '2026-12-26T00:00:00Z'}}}],
+            )
+
+        with patch.object(app, '_read_local_version', return_value={'version': '1.6.32'}), \
+             patch.dict(os.environ, {'MUSE2API_BUILD_SHA': 'a' * 40}), \
+             patch('requests.get', side_effect=get):
+            result = app._check_update_sync(force=True)
+        self.assertEqual(result['remote_version'], '1.6.33')
+        self.assertEqual(result['highlights'], ['fallback ok'])
+        self.assertEqual(result['check_error'], '')
+        self.assertTrue(result['has_update'])
+
+    def test_local_installed_sha_overrides_build_sha_after_hot_upgrade(self):
+        marker = Path(HOME.name) / '.local-installed-sha-test'
+        marker.write_text('f' * 40, encoding='utf-8')
+        try:
+            def get(url, **kwargs):
+                if 'raw.githubusercontent.com' in url:
+                    return SimpleNamespace(status_code=200, raise_for_status=lambda: None, json=lambda: {'version': '1.6.33'})
+                return SimpleNamespace(
+                    status_code=200,
+                    raise_for_status=lambda: None,
+                    json=lambda: [{'sha': 'f' * 40, 'commit': {'message': 'same', 'committer': {'date': '2026-12-26T00:00:00Z'}}}],
+                )
+
+            with patch.object(app, '_local_installed_sha_file', return_value=str(marker)), \
+                 patch.object(app, '_read_local_version', return_value={'version': '1.6.33'}), \
+                 patch.dict(os.environ, {'MUSE2API_BUILD_SHA': '1' * 40}), \
+                 patch('requests.get', side_effect=get):
+                result = app._check_update_sync(force=True)
+            self.assertEqual(result['local_sha'], 'fffffff')
+            self.assertFalse(result['has_update'])
+        finally:
+            marker.unlink(missing_ok=True)
+
 
 if __name__=="__main__":unittest.main(verbosity=2)

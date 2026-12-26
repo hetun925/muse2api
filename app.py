@@ -135,9 +135,9 @@ CFG.ensure_dirs()
 def _runtime_app_version() -> str:
     try:
         with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "version.json"), encoding="utf-8") as handle:
-            return str(json.load(handle).get("version") or "1.6.32")
+            return str(json.load(handle).get("version") or "1.6.33")
     except Exception:
-        return "1.6.32"
+        return "1.6.33"
 
 
 _SERVER_STARTED_AT = time.time()
@@ -4487,6 +4487,10 @@ def _installed_sha_file() -> str:
     return os.path.join(CFG.data_dir, ".installed_sha")
 
 
+def _local_installed_sha_file() -> str:
+    return os.path.join(BASE_DIR, ".installed_sha")
+
+
 def _git(args: list[str], timeout: int = 30):
     import subprocess
     env = dict(os.environ)
@@ -4576,7 +4580,16 @@ def _check_update_sync(force: bool = False, _auto_upgrade: bool = False) -> dict
     from urllib.parse import quote
     local = _read_local_version()
     local_version = str(local.get("version") or "unknown")
-    local_sha = os.environ.get("MUSE2API_BUILD_SHA", "").strip()
+    local_sha = ""
+    local_sha_path = _local_installed_sha_file()
+    if os.path.isfile(local_sha_path):
+        try:
+            with open(local_sha_path, encoding="utf-8") as f:
+                local_sha = f.read().strip()
+        except OSError:
+            local_sha = ""
+    if not local_sha:
+        local_sha = os.environ.get("MUSE2API_BUILD_SHA", "").strip()
     has_git = os.path.exists(os.path.join(BASE_DIR, ".git"))
     if not local_sha and has_git:
         result = _git(["rev-parse", "HEAD"])
@@ -4613,16 +4626,38 @@ def _check_update_sync(force: bool = False, _auto_upgrade: bool = False) -> dict
     except Exception:
         errors.append("远端提交读取失败")
     # Pin release notes and version to the same commit as the reported remote SHA.
+    remote = None
+    ref_for_version = remote_commit or REPO_REF
     try:
         response = _github_update_get(
-            f"https://raw.githubusercontent.com/{REPO_SLUG}/{quote(remote_commit or REPO_REF, safe='')}/version.json",
+            f"https://raw.githubusercontent.com/{REPO_SLUG}/{quote(ref_for_version, safe='')}/version.json",
             token=token)
         response.raise_for_status()
-        remote = response.json()
+        parsed = response.json()
+        if isinstance(parsed, dict) and parsed.get("version"):
+            remote = parsed
+    except Exception:
+        remote = None
+    if remote is None:
+        try:
+            api_headers = {**headers, "Accept": "application/vnd.github.raw+json"}
+            response = _github_update_get(
+                f"https://api.github.com/repos/{REPO_SLUG}/contents/version.json",
+                token=token, params={"ref": ref_for_version}, headers=api_headers)
+            response.raise_for_status()
+            parsed = response.json()
+            if isinstance(parsed, dict) and "content" in parsed and "version" not in parsed:
+                raw_b64 = str(parsed.get("content") or "").replace("\n", "")
+                parsed = json.loads(base64.b64decode(raw_b64).decode("utf-8"))
+            if isinstance(parsed, dict) and parsed.get("version"):
+                remote = parsed
+        except Exception:
+            remote = None
+    if isinstance(remote, dict):
         remote_version = str(remote.get("version") or "")
         highlights = list(remote.get("highlights") or [])
         highlights_en = list(remote.get("highlights_en") or [])
-    except Exception:
+    else:
         errors.append("远端版本文件读取失败")
     local_key, remote_key = _version_key(local_version), _version_key(remote_version)
     sha_changed = bool(local_sha and remote_sha and local_sha != remote_sha)
@@ -4691,11 +4726,31 @@ def _upgrade_from_github_sync() -> dict:
         log.warning("Git 更新未完成，尝试固定提交归档 (%s)", type(exc).__name__)
     if not upgraded_via:
         max_tar_bytes = 50 * 1024 * 1024
-        response = _github_update_get(
-            f"https://codeload.github.com/{REPO_SLUG}/tar.gz/{target}",
-            token=token, timeout=60, stream=True)
-        if response.status_code != 200:
-            raise HTTPException(502, f"下载更新包失败 (HTTP {response.status_code})")
+        response = None
+        last_status = None
+        try:
+            cand = _github_update_get(
+                f"https://codeload.github.com/{REPO_SLUG}/tar.gz/{target}",
+                token=token, timeout=60, stream=True)
+            if cand.status_code == 200:
+                response = cand
+            else:
+                last_status = cand.status_code
+        except Exception:
+            response = None
+        if response is None:
+            api_headers = {"Accept": "application/vnd.github+json", "User-Agent": "muse2api-updater"}
+            if token:
+                api_headers["Authorization"] = f"Bearer {token}"
+            cand = _github_update_get(
+                f"https://api.github.com/repos/{REPO_SLUG}/tarball/{target}",
+                token=token, timeout=60, headers=api_headers, stream=True)
+            if cand.status_code == 200:
+                response = cand
+            else:
+                last_status = cand.status_code
+        if response is None:
+            raise HTTPException(502, f"下载更新包失败 (HTTP {last_status or 502})")
         tar_buf = io.BytesIO()
         if hasattr(response, "iter_content"):
             total = 0
@@ -4743,6 +4798,11 @@ def _upgrade_from_github_sync() -> dict:
     # Record what was installed, never a newer remote HEAD observed after the download.
     with open(_installed_sha_file(), "w") as f:
         f.write(target)
+    try:
+        with open(_local_installed_sha_file(), "w", encoding="utf-8") as f:
+            f.write(target)
+    except OSError:
+        pass
     _UPDATE_CACHE["ts"] = 0.0
     status = _check_update_sync(force=True, _auto_upgrade=False)
     status["local_sha"] = target[:7]
