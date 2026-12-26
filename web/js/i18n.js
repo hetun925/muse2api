@@ -53,6 +53,8 @@ const I18N_EN = {
   "任务详情": "Task details",
   "复制诊断报告": "Copy diagnostics",
   "关闭": "Close",
+  "轮换": "Rotate",
+  "禁用异常": "Disable errors",
 
 "播放视频": "Play video",
   "关闭预览": "Close preview",

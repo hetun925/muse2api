@@ -79,6 +79,7 @@ def request_proxy_context(proxy: dict | None):
 
 
 class _RelayServer(socketserver.ThreadingTCPServer):
+    allow_reuse_address = True
     daemon_threads = True
     block_on_close = False
 
@@ -182,13 +183,13 @@ class HTTPProxyRelay:
         self.scheme = parsed.scheme
         username = str(proxy.get("username") or "")
         password = str(proxy.get("password") or "")
-        self.username = username.encode("latin-1")
-        self.password = password.encode("latin-1")
+        self.username = username.encode("utf-8")
+        self.password = password.encode("utf-8")
         if self.scheme in ("socks5", "socks5h") and (len(self.username) > 255 or len(self.password) > 255):
             raise ValueError("SOCKS5 credentials must not exceed 255 bytes")
         self.authorization = None
         if username or password:
-            credentials = (username + ":" + password).encode("latin-1")
+            credentials = (username + ":" + password).encode("utf-8")
             self.authorization = b"Basic " + base64.b64encode(credentials)
         self.closed = False
         self._sockets = set()

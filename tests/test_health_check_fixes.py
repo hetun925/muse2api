@@ -270,10 +270,10 @@ class HealthCheckRegressionTests(unittest.TestCase):
         self.assertTrue(data["truncated"])
         self.assertEqual(len(data["tasks"]), 1)
 
-    def test_version_json_is_1_6_33(self):
+    def test_version_json_is_1_6_34(self):
         ver = json.loads((ROOT / "version.json").read_text(encoding="utf-8"))["version"]
-        self.assertEqual(ver, "1.6.33")
-        self.assertEqual(app._runtime_app_version(), "1.6.33")
+        self.assertEqual(ver, "1.6.34")
+        self.assertEqual(app._runtime_app_version(), "1.6.34")
 
     def test_clear_all_video_cooldowns_endpoint(self):
         with tempfile.TemporaryDirectory() as td:
@@ -302,7 +302,7 @@ class HealthCheckRegressionTests(unittest.TestCase):
         ))
         self.assertEqual(status, 200)
         data = json.loads(body)
-        self.assertEqual(data["version"], "1.6.33")
+        self.assertEqual(data["version"], "1.6.34")
         self.assertIn("uptime_sec", data)
         self.assertIn("concurrency", data)
         self.assertIn("active_tasks", data)
@@ -590,6 +590,100 @@ class HealthCheckRegressionTests(unittest.TestCase):
             "btnCopyDiag",
             "copyDiagnostics",
         ):
+            self.assertIn(needle, admin_html)
+
+    def test_cdp_send_wraps_closed_socket_error(self):
+        import cdp
+        import threading
+        fake = object.__new__(cdp.CDP)
+        fake._id = 0
+        fake._lock = threading.Lock()
+        fake.timeout = 5.0
+        class BrokenWS:
+            def send(self, _):
+                raise OSError("broken pipe")
+        fake.ws = BrokenWS()
+        with self.assertRaises(cdp.CDPConnectionClosed):
+            fake.send("Runtime.evaluate", {"expression": "1"})
+
+    def test_proxy_relay_accepts_utf8_credentials(self):
+        from proxy import HTTPProxyRelay
+        relay = HTTPProxyRelay({"server": "http://127.0.0.1:8080", "username": "用户", "password": "密码"})
+        try:
+            self.assertEqual(relay.username, "用户".encode("utf-8"))
+            self.assertEqual(relay.password, "密码".encode("utf-8"))
+            self.assertTrue(relay.url.startswith("http://127.0.0.1:"))
+        finally:
+            relay.close()
+
+    def test_responses_and_messages_check_model_before_image_download(self):
+        with tempfile.TemporaryDirectory() as td:
+            cfg = type("Cfg", (), {
+                "accounts_file": os.path.join(td, "accounts.json"),
+                "tasks_file": os.path.join(td, "tasks.json"),
+                "api_keys_file": os.path.join(td, "api_keys.json"),
+            })()
+            st = Store(cfg)
+            st.add_api_key("img-only", "img-only-r10-9999", allowed_models=["muse-image"])
+            resp_payload = {
+                "model": "muse-spark",
+                "input": [{
+                    "role": "user",
+                    "content": [
+                        {"type": "input_text", "text": "hi"},
+                        {"type": "input_image", "image_url": "https://example.com/a.png"},
+                    ],
+                }],
+            }
+            msg_payload = {
+                "model": "muse-spark",
+                "messages": [{
+                    "role": "user",
+                    "content": [
+                        {"type": "text", "text": "hi"},
+                        {"type": "image", "source": {"type": "url", "url": "https://example.com/a.png"}},
+                    ],
+                }],
+            }
+            with patch.object(app, "store", st), patch.object(app, "_prepare_reference_images") as mock_prep:
+                st_r, _, _ = asyncio.run(_asgi_request(
+                    "POST", "/v1/responses",
+                    headers={"Authorization": "Bearer img-only-r10-9999", "Content-Type": "application/json"},
+                    body=json.dumps(resp_payload).encode(),
+                ))
+                st_m, _, _ = asyncio.run(_asgi_request(
+                    "POST", "/v1/messages",
+                    headers={"Authorization": "Bearer img-only-r10-9999", "Content-Type": "application/json"},
+                    body=json.dumps(msg_payload).encode(),
+                ))
+                mock_prep.assert_not_called()
+            self.assertEqual(st_r, 403)
+            self.assertEqual(st_m, 403)
+
+    def test_disable_error_accounts_endpoint(self):
+        with tempfile.TemporaryDirectory() as td:
+            cfg = type("Cfg", (), {
+                "accounts_file": os.path.join(td, "accounts.json"),
+                "tasks_file": os.path.join(td, "tasks.json"),
+            })()
+            st = Store(cfg)
+            a_ok = st.add_account({"hatch_sess": "s1"}, "ok-acc")
+            st.mark(a_ok["id"], True, "ok")
+            a_bad = st.add_account({"hatch_sess": "s2"}, "bad-acc")
+            st.mark(a_bad["id"], False, "expired")
+            with patch.object(app, "store", st):
+                status, _, body = asyncio.run(_asgi_request(
+                    "POST", "/admin/accounts/disable-error",
+                    headers={"Authorization": "Bearer hc-test-key"},
+                ))
+            self.assertEqual(status, 200)
+            self.assertEqual(json.loads(body), {"ok": True, "disabled": 1})
+            self.assertTrue(st.get_account(a_ok["id"])["enabled"])
+            self.assertFalse(st.get_account(a_bad["id"])["enabled"])
+
+    def test_round10_ui_features_present(self):
+        admin_html = (ROOT / "admin.html").read_text(encoding="utf-8")
+        for needle in ("rotateApiKey", "btnDisableErrorAccs", "disableErrorAccounts"):
             self.assertIn(needle, admin_html)
 
 

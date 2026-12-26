@@ -135,9 +135,9 @@ CFG.ensure_dirs()
 def _runtime_app_version() -> str:
     try:
         with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "version.json"), encoding="utf-8") as handle:
-            return str(json.load(handle).get("version") or "1.6.33")
+            return str(json.load(handle).get("version") or "1.6.34")
     except Exception:
-        return "1.6.33"
+        return "1.6.34"
 
 
 _SERVER_STARTED_AT = time.time()
@@ -2895,12 +2895,13 @@ async def responses_api(req: ResponsesRequest, response: Response = None, princi
     if not prompt:
         raise HTTPException(400, "input 为空")
 
+    model = resolve_model(req.model, default="muse-spark")
+    _enforce_model_access(principal, req.model, model)
+
     # 同 /v1/chat/completions：input_image 走真实的图片上传，纯文本零开销。
     refs = chat_images(messages)
     images = await asyncio.to_thread(_prepare_reference_images, refs) if refs else []
 
-    model = resolve_model(req.model, default="muse-spark")
-    _enforce_model_access(principal, req.model, model)
     allowed_ids = _principal_allowed_accounts(principal)
     timeout = int(req.timeout or CFG.chat_timeout)
     acc = store.pick_account(rotate=True, **({"allowed_ids": allowed_ids} if allowed_ids is not None else {}))
@@ -3078,6 +3079,9 @@ async def anthropic_messages(req: AnthropicMessagesRequest, response: Response =
         if text.strip():
             turns.append((role, text.strip()))
 
+    model = resolve_model(req.model, default="muse-spark")
+    _enforce_model_access(principal, req.model, model)
+
     refs = _extract_anthropic_images(req.messages)
     images = await asyncio.to_thread(_prepare_reference_images, refs) if refs else []
 
@@ -3093,8 +3097,6 @@ async def anthropic_messages(req: AnthropicMessagesRequest, response: Response =
     if not prompt:
         prompt = "请描述并分析这些图片"
 
-    model = resolve_model(req.model, default="muse-spark")
-    _enforce_model_access(principal, req.model, model)
     allowed_ids = _principal_allowed_accounts(principal)
     acc = store.pick_account(rotate=True, **({"allowed_ids": allowed_ids} if allowed_ids is not None else {}))
     if not acc:
@@ -3385,6 +3387,18 @@ def list_accounts(_=Depends(auth)):
 def clear_all_cooldowns(_=Depends(auth)):
     cleared = store.clear_all_video_cooldowns()
     return {"ok": True, "cleared": cleared}
+
+
+@app.post("/admin/accounts/disable-error")
+def disable_error_accounts(_=Depends(auth)):
+    disabled = 0
+    with ACCOUNT_POOL.cond:
+        busy = set(ACCOUNT_POOL.busy_accounts)
+    for a in store.list_accounts():
+        if a.get("enabled", True) and a.get("ok") is False and a["id"] not in busy:
+            store.update_account(a["id"], enabled=False)
+            disabled += 1
+    return {"ok": True, "disabled": disabled}
 
 
 @app.post("/admin/accounts")
@@ -3898,6 +3912,28 @@ def reset_apikey_usage(kid: str, _=Depends(auth)):
     with _API_KEY_RPM_LOCK:
         _API_KEY_RPM_BUCKETS.pop(kid, None)
     return {"ok": True, "api_key": _public_apikey(item)}
+
+
+@app.post("/admin/apikeys/{kid}/rotate")
+def rotate_sub_apikey(kid: str, _=Depends(auth)):
+    existing = store.get_api_key(kid)
+    if not existing:
+        raise HTTPException(404, "API Key 不存在")
+    new_key = ""
+    for _ in range(10):
+        cand = "m2a_" + secrets.token_hex(20)
+        if CFG.api_key and secrets.compare_digest(cand, CFG.api_key):
+            continue
+        if store.find_api_key_by_secret(cand) is not None:
+            continue
+        new_key = cand
+        break
+    if not new_key:
+        raise HTTPException(500, "无法生成唯一新密钥，请重试")
+    updated = store.update_api_key(kid, key=new_key)
+    if not updated:
+        raise HTTPException(404, "API Key 不存在")
+    return {"ok": True, "api_key": _public_apikey(updated)}
 
 
 def _persist_env(key: str, value: str):

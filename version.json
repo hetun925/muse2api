@@ -1,17 +1,17 @@
 {
-  "version": "1.6.33",
+  "version": "1.6.34",
   "updated_at": "2026-12-26",
   "repo": "https://github.com/hetun925/muse2api",
   "highlights": [
-    "1.6.33 修复远端版本读取失败并默认开启 Docker 一键在线升级：当 raw.githubusercontent.com 无法访问时自动回退 GitHub Contents API 读取 version.json（兼容 raw 与 base64 返回），下载更新包在 codeload 失败时自动回退 GitHub API tarball。",
-    "一键在线升级体验修复：docker-compose.yml 默认将 MUSE2API_MANAGED_DEPLOYMENT 设为 0（可直接点击「一键从 GitHub 在线更新并重启」升级，如需锁定纯镜像模式可手动设为 1）；升级后优先读取容器内 .installed_sha，避免重启后仍显示旧的 MUSE2API_BUILD_SHA；修复更新横幅在远端版本未知时误显示本地版本号的问题。",
-    "1.6.32 延续：安全整型环境变量解析、脱敏诊断接口、任务详情弹窗/导出 JSON 与账号池批量测试。",
+    "1.6.34 第九轮全站体检、底层稳定性加固与密钥轮换/批量禁用：CDP.send() 捕获断开与 Socket 异常统一转为 CDPConnectionClosed；HTTPProxyRelay 启用 allow_reuse_address 并支持 UTF-8 代理账号密码（不再抛 UnicodeEncodeError）；/v1/responses 与 /v1/messages 在下载参考图片前优先校验子密钥模型权限（无权限直接 403）。",
+    "新增管理功能：子 API Key 一键轮换接口（POST /admin/apikeys/{kid}/rotate）与「轮换」按钮（保留模型/账号权限范围并自动复制新密钥）；账号池一键禁用异常账号接口（POST /admin/accounts/disable-error）与「禁用异常」按钮（自动跳过繁忙账号）。",
+    "1.6.33 延续：修复远端版本读取失败（Contents API / tarball 回退）并默认开启 Docker 一键在线升级。",
     "配套版本：浏览器扩展 1.0.4、油猴脚本 1.1.3，更新服务即可生效。"
   ],
   "highlights_en": [
-    "1.6.33 fixes remote version check failures & enables one-click online upgrade in Docker: falls back to GitHub Contents API when raw.githubusercontent.com is unreachable (handling both raw and base64 responses), and falls back to GitHub API tarball when codeload fails.",
-    "Online upgrade improvements: defaults MUSE2API_MANAGED_DEPLOYMENT to 0 in docker-compose.yml so one-click upgrade works out of the box (set to 1 to lock image-only mode); prefers container-local .installed_sha over stale MUSE2API_BUILD_SHA after hot upgrade; stops update banner from displaying local_version when remote_version is unknown.",
-    "Carries forward 1.6.32: safe _env_int parsing, redacted diagnostics endpoint, task detail modal/JSON export, and batch account test.",
+    "1.6.34 round-9 audit & hardening: wraps closed-socket/transport errors in CDP.send() as CDPConnectionClosed; enables allow_reuse_address and UTF-8 credential encoding in HTTPProxyRelay; enforces sub-key model access on /v1/responses and /v1/messages before downloading reference images.",
+    "New admin actions: adds POST /admin/apikeys/{kid}/rotate and a Rotate button on sub-API-key rows (preserves scopes and copies the new key); adds POST /admin/accounts/disable-error and a Disable errors button in Account Pool (skips busy accounts).",
+    "Carries forward 1.6.33: GitHub Contents API / tarball fallbacks and one-click online upgrade enabled by default in Docker.",
     "Extension stays at 1.0.4 and userscript at 1.1.3; update the service image only."
   ]
 }

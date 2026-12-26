@@ -269,6 +269,31 @@ class ApiKeysAndModelsTests(unittest.TestCase):
         self.assertIn(t3["id"], self.store.tasks)
         self.assertEqual(self.store.active_task_count(), 2)
 
+    def test_subkey_rotate_replaces_secret_and_keeps_scope(self):
+        st, body = asyncio.run(_req("POST", "/admin/apikeys", _auth("master-key-1234"), json.dumps({
+            "name": "RotateMe",
+            "key": "old-rotate-key-12345",
+            "allowed_models": ["muse-image-2.0"],
+            "allowed_accounts": [self.a1["id"]],
+        }).encode()))
+        self.assertEqual(st, 200, body)
+        kid = json.loads(body)["api_key"]["id"]
+
+        st_rot, body_rot = asyncio.run(_req("POST", f"/admin/apikeys/{kid}/rotate", _auth("master-key-1234")))
+        self.assertEqual(st_rot, 200, body_rot)
+        new_info = json.loads(body_rot)["api_key"]
+        new_secret = new_info["key"]
+        self.assertTrue(new_secret.startswith("m2a_"))
+        self.assertNotEqual(new_secret, "old-rotate-key-12345")
+        self.assertEqual(new_info["allowed_models"], ["muse-image-2.0"])
+        self.assertEqual(new_info["allowed_accounts"], [self.a1["id"]])
+
+        # Old key invalidated, new key works with preserved model filter
+        self.assertEqual(asyncio.run(_req("GET", "/v1/models", _auth("old-rotate-key-12345")))[0], 401)
+        st_new, body_new = asyncio.run(_req("GET", "/v1/models", _auth(new_secret)))
+        self.assertEqual(st_new, 200)
+        self.assertEqual([m["id"] for m in json.loads(body_new)["data"]], ["muse-image-2.0"])
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

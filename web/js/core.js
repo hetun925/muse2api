@@ -376,6 +376,7 @@ function renderApiKeys(){
       <td><label class="switch"><input type="checkbox" data-ak-toggle="${safeId}" ${k.enabled ? 'checked' : ''}><span class="slider"></span></label></td>
       <td>
         <button type="button" class="ghost mini" data-ak-act="test" data-ak-id="${safeId}">测试</button>
+        <button type="button" class="ghost mini" data-ak-act="rotate" data-ak-id="${safeId}">轮换</button>
         ${(k.daily_limit > 0 || k.daily_count > 0 || k.rpm_limit > 0) ? `<button type="button" class="ghost mini" data-ak-act="reset" data-ak-id="${safeId}">重置配额</button>` : ''}
         <button type="button" class="ghost mini" data-ak-act="edit" data-ak-id="${safeId}">编辑</button>
         <button type="button" class="danger mini" data-ak-act="del" data-ak-id="${safeId}">删除</button>
@@ -400,6 +401,8 @@ $('apiKeyBody')?.addEventListener('click', (e) => {
     }
   } else if (act === 'test') {
     testApiKey(kid);
+  } else if (act === 'rotate') {
+    rotateApiKey(kid);
   } else if (act === 'reset') {
     resetApiKeyUsage(kid);
   } else if (act === 'edit') {
@@ -534,6 +537,22 @@ async function testApiKey(kid){
   }catch(e){
     toast(`✗ 测试失败：${e.message}`, 'bad');
   }
+}
+
+async function rotateApiKey(kid){
+  const hit = _apiKeys.find(x => x.id === kid);
+  if (!confirm(`确定轮换 API Key「${hit ? hit.name : kid}」？轮换后旧密钥将立即失效，允许的模型/账号范围保持不变。`)) return;
+  try{
+    const r = await api('/admin/apikeys/' + encodeURIComponent(kid) + '/rotate', {method:'POST'});
+    const newKey = r?.api_key?.key || '';
+    if (newKey) {
+      try { await navigator.clipboard.writeText(newKey); toast('已轮换并复制新密钥', 'ok'); }
+      catch(_) { toast('已轮换密钥，请手动复制新值', 'ok'); }
+    } else {
+      toast('已轮换密钥', 'ok');
+    }
+    loadApiKeys();
+  }catch(e){ toast('轮换失败：' + e.message, 'bad'); }
 }
 
 async function resetApiKeyUsage(kid){

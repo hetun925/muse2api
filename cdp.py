@@ -58,7 +58,12 @@ class CDP:
             deadline = time.monotonic() + budget
             self._id += 1
             mid = self._id
-            self.ws.send(json.dumps({"id": mid, "method": method, "params": params or {}}))
+            try:
+                self.ws.send(json.dumps({"id": mid, "method": method, "params": params or {}}))
+            except websocket.WebSocketConnectionClosedException as exc:
+                raise CDPConnectionClosed("CDP WebSocket connection closed") from exc
+            except (ConnectionError, OSError) as exc:
+                raise CDPConnectionClosed(f"CDP WebSocket transport error: {type(exc).__name__}") from exc
             while time.monotonic() < deadline:
                 msg = self._recv_until(deadline, budget)
                 if msg is None:

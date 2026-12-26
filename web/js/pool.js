@@ -129,6 +129,12 @@ async function loadPool(){
       bar.style.display = 'none';
     }
 
+    const errorCount = accounts.filter(a => a.enabled && a.ok === false).length;
+    const disErrBtn = $('btnDisableErrorAccs');
+    if (disErrBtn) {
+      disErrBtn.style.display = errorCount > 0 ? '' : 'none';
+      disErrBtn.textContent = (LANG === 'en' ? `Disable errors (${errorCount})` : `禁用异常 (${errorCount})`);
+    }
     const coolingCount = accounts.filter(a => a.enabled && a.video_cooldown_left > 0).length;
     const clearCoolBtn = $('btnClearAllCooldowns');
     if (clearCoolBtn) {
@@ -354,6 +360,17 @@ async function testProxy(){
 $('proxyForm').addEventListener('submit', event => { event.preventDefault(); saveProxy(false); });
 $('proxyRemove').addEventListener('click', () => saveProxy(true));
 $('proxyTest').addEventListener('click', testProxy);
+
+async function disableErrorAccounts(){
+  const errCnt = accounts.filter(a => a.enabled && a.ok === false).length;
+  if (!errCnt) return toast('当前没有异常账号', 'warn');
+  if (!confirm(LANG === 'en' ? `Disable all ${errCnt} error account(s)?` : `确定禁用当前 ${errCnt} 个异常账号？`)) return;
+  try{
+    const r = await api('/admin/accounts/disable-error', {method:'POST'});
+    toast(LANG === 'en' ? `Disabled ${r.disabled || 0} error account(s)` : `已禁用 ${r.disabled || 0} 个异常账号`, 'ok');
+    loadPool();
+  }catch(e){ toast('操作失败：' + e.message, 'bad'); }
+}
 
 async function clearAllCooldowns(){
   if (!confirm(LANG === 'en' ? 'Clear active video cooldowns for all accounts?' : '确定解除所有账号当前的视频冷却？')) return;
