@@ -91,23 +91,40 @@ class ApiKeysAndModelsTests(unittest.TestCase):
         self.td.cleanup()
 
     def test_models_return_rich_capabilities_and_single_lookup(self):
+        expected_ids = [
+            "muse-spark",
+            "muse-image",
+            "muse-image-2.0",
+            "muse-video",
+            "muse-video-2.0",
+        ]
         status, body = asyncio.run(_req("GET", "/v1/models", _auth("master-key-1234")))
         self.assertEqual(status, 200)
         data = json.loads(body)["data"]
-        ids = {m["id"] for m in data}
-        self.assertIn("muse-spark", ids)
-        self.assertIn("muse-image-2.0", ids)
-        self.assertIn("muse-video-2.0", ids)
+        self.assertEqual([m["id"] for m in data], expected_ids)
+        for m in data:
+            for field in (
+                "name",
+                "type",
+                "description",
+                "capabilities",
+                "input_modalities",
+                "output_modalities",
+                "endpoints",
+                "default_endpoint",
+            ):
+                self.assertTrue(m.get(field), f"{m['id']} missing {field}")
+            st_one, body_one = asyncio.run(_req("GET", f"/v1/models/{m['id']}", _auth("master-key-1234")))
+            self.assertEqual(st_one, 200, m["id"])
+            self.assertEqual(json.loads(body_one)["id"], m["id"])
+
         vid = next(m for m in data if m["id"] == "muse-video-2.0")
         self.assertEqual(vid["type"], "video")
         self.assertIn("text_to_video", vid["capabilities"])
         self.assertIn("/v1/videos", vid["endpoints"])
         self.assertEqual(vid["min_duration"], 4)
         self.assertEqual(vid["max_duration"], 30)
-
-        st2, body2 = asyncio.run(_req("GET", "/v1/models/muse-image-2.0", _auth("master-key-1234")))
-        self.assertEqual(st2, 200)
-        self.assertEqual(json.loads(body2)["type"], "image")
+        self.assertEqual(vid["supported_durations"], [4, 5, 8, 10, 15, 20, 30])
 
         st3, _ = asyncio.run(_req("GET", "/v1/models/nonexistent-xyz", _auth("master-key-1234")))
         self.assertEqual(st3, 404)

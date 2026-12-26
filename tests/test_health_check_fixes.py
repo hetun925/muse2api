@@ -270,10 +270,10 @@ class HealthCheckRegressionTests(unittest.TestCase):
         self.assertTrue(data["truncated"])
         self.assertEqual(len(data["tasks"]), 1)
 
-    def test_version_json_is_1_6_28(self):
+    def test_version_json_is_1_6_29(self):
         ver = json.loads((ROOT / "version.json").read_text(encoding="utf-8"))["version"]
-        self.assertEqual(ver, "1.6.28")
-        self.assertEqual(app._runtime_app_version(), "1.6.28")
+        self.assertEqual(ver, "1.6.29")
+        self.assertEqual(app._runtime_app_version(), "1.6.29")
 
     def test_clear_all_video_cooldowns_endpoint(self):
         with tempfile.TemporaryDirectory() as td:
@@ -302,7 +302,7 @@ class HealthCheckRegressionTests(unittest.TestCase):
         ))
         self.assertEqual(status, 200)
         data = json.loads(body)
-        self.assertEqual(data["version"], "1.6.28")
+        self.assertEqual(data["version"], "1.6.29")
         self.assertIn("uptime_sec", data)
         self.assertIn("concurrency", data)
         self.assertIn("active_tasks", data)

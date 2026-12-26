@@ -135,9 +135,9 @@ CFG.ensure_dirs()
 def _runtime_app_version() -> str:
     try:
         with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "version.json"), encoding="utf-8") as handle:
-            return str(json.load(handle).get("version") or "1.6.28")
+            return str(json.load(handle).get("version") or "1.6.29")
     except Exception:
-        return "1.6.28"
+        return "1.6.29"
 
 
 _SERVER_STARTED_AT = time.time()
@@ -432,9 +432,13 @@ MODELS = [
         "type": "chat",
         "description": "Muse Spark —— 文本 / 代码 / 多模态看图对话（网页免费额度，支持流式）",
         "capabilities": ["chat", "stream", "vision", "code"],
+        "input_modalities": ["text", "image"],
+        "output_modalities": ["text"],
+        "default_endpoint": "/v1/chat/completions",
         "endpoints": ["/v1/chat/completions", "/v1/responses", "/v1/messages"],
         "supports_streaming": True,
         "supports_reference_media": True,
+        "max_reference_images": 10,
     },
     {
         "id": "muse-image",
@@ -445,6 +449,30 @@ MODELS = [
         "type": "image",
         "description": "Muse Image —— 文生图 / 图像编辑 / 多图参考（网页免费额度）",
         "capabilities": ["text_to_image", "image_to_image", "image_edit", "multi_reference"],
+        "input_modalities": ["text", "image"],
+        "output_modalities": ["image"],
+        "default_endpoint": "/v1/images/generations",
+        "endpoints": ["/v1/images/generations", "/v1/images/edits", "/v1/images/tasks"],
+        "supports_streaming": False,
+        "supports_reference_media": True,
+        "supported_aspect_ratios": ["1:1", "16:9", "9:16", "4:3", "3:4", "3:2", "2:3"],
+        "max_reference_images": 10,
+    },
+    # Meta 2026-12-16 发布的新一代模型（官方 API 名）。网页按 agent 自动路由，
+    # muse-image-2.0 / muse-video-2.0 与 muse-image / muse-video 走同一条网页通道，
+    # 方便按官方模型名配置的客户端（如无限画布）直接识别与调用。
+    {
+        "id": "muse-image-2.0",
+        "object": "model",
+        "created": _MODELS_CREATED,
+        "owned_by": "muse",
+        "name": "Muse Image 2.0",
+        "type": "image",
+        "description": "Muse Image 2 —— 文生图 / 多图参考编辑，文字渲染更好（网页自动路由，等同 muse-image）",
+        "capabilities": ["text_to_image", "image_to_image", "image_edit", "multi_reference", "text_rendering"],
+        "input_modalities": ["text", "image"],
+        "output_modalities": ["image"],
+        "default_endpoint": "/v1/images/generations",
         "endpoints": ["/v1/images/generations", "/v1/images/edits", "/v1/images/tasks"],
         "supports_streaming": False,
         "supports_reference_media": True,
@@ -460,29 +488,16 @@ MODELS = [
         "type": "video",
         "description": "Muse Video —— 文生视频 / 图生视频 / 音画同步（网页免费额度）",
         "capabilities": ["text_to_video", "image_to_video", "video_edit", "video_extend", "audio_sync"],
+        "input_modalities": ["text", "image", "video", "audio"],
+        "output_modalities": ["video", "audio"],
+        "default_endpoint": "/v1/videos",
         "endpoints": ["/v1/videos", "/v1/videos/generations"],
         "supports_streaming": False,
         "supports_reference_media": True,
         "supported_aspect_ratios": ["16:9", "9:16", "1:1", "4:3", "3:4", "21:9"],
+        "supported_durations": [4, 5, 8, 10, 15, 20, 30],
         "min_duration": 4,
         "max_duration": 30,
-        "max_reference_images": 10,
-    },
-    # Meta 2026-12-16 发布的新一代模型（官方 API 名）。网页按 agent 自动路由，
-    # 这两个名字与 muse-image / muse-video 走同一条网页通道，方便按官方模型名配置的客户端直接用。
-    {
-        "id": "muse-image-2.0",
-        "object": "model",
-        "created": _MODELS_CREATED,
-        "owned_by": "muse",
-        "name": "Muse Image 2.0",
-        "type": "image",
-        "description": "Muse Image 2 —— 文生图 / 多图参考编辑，文字渲染更好（网页自动路由，等同 muse-image）",
-        "capabilities": ["text_to_image", "image_to_image", "image_edit", "multi_reference", "text_rendering"],
-        "endpoints": ["/v1/images/generations", "/v1/images/edits", "/v1/images/tasks"],
-        "supports_streaming": False,
-        "supports_reference_media": True,
-        "supported_aspect_ratios": ["1:1", "16:9", "9:16", "4:3", "3:4", "3:2", "2:3"],
         "max_reference_images": 10,
     },
     {
@@ -494,10 +509,14 @@ MODELS = [
         "type": "video",
         "description": "Muse Video 2 —— 4–30 秒、6 种画幅、原生音画同步，支持视频编辑 / 续拍（网页自动路由，等同 muse-video）",
         "capabilities": ["text_to_video", "image_to_video", "video_edit", "video_extend", "audio_sync"],
+        "input_modalities": ["text", "image", "video", "audio"],
+        "output_modalities": ["video", "audio"],
+        "default_endpoint": "/v1/videos",
         "endpoints": ["/v1/videos", "/v1/videos/generations"],
         "supports_streaming": False,
         "supports_reference_media": True,
         "supported_aspect_ratios": ["16:9", "9:16", "1:1", "4:3", "3:4", "21:9"],
+        "supported_durations": [4, 5, 8, 10, 15, 20, 30],
         "min_duration": 4,
         "max_duration": 30,
         "max_reference_images": 10,
