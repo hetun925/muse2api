@@ -1,19 +1,19 @@
 {
-  "version": "1.6.23",
+  "version": "1.6.24",
   "updated_at": "2026-12-26",
   "repo": "https://github.com/hetun925/muse2api",
   "highlights": [
-    "1.6.23 全站安全体检、稳定性修复与功能增强：新增 Anthropic /v1/messages 图片多模态输入（base64/URL）与 timeout 参数支持；更新链路代理支持 SOCKS5/SOCKS5h；任务列表接口返回 total 与 truncated 并在管理台显示总数提示；后台轮询增加鉴权/页面可见性及并发防重入保护；额度查询保留按钮图标。",
-    "安全加固：修复任务列表 DOM XSS、.env 换行注入与写锁竞争（改为可重入 RLock）、更新包解压大小写绕过与 50 MiB 流式上限、/admin/update/check 与 /admin/repo/status 鉴权、multipart 文件类型字段与分片大小限制、视频内容下载路径校验、Windows 启动脚本命令注入防护、GitHub Actions 表达式注入与 Token 命令行暴露、.gitignore/.dockerignore 敏感路径补齐。",
-    "后端与引擎稳定性：修复 GIT_ASKPASS 包装脚本、账号导入直接绑定代理、对话流式自动切号与 tool-call 代码围栏 3 字符等待、/v1/messages Anthropic 错误格式、/v1/responses response.failed 错误信息、b64_json 缺失文件 404、store 原子 fsync 与闰日重置解析、proxy 改用 DefaultSelector 与空闲超时；修复 engine 停止清理顺序、Windows 进程树与 msedge 残留回收、查看器自动关闭、非视频产物不落盘、Ctrl+Enter 兜底与中文额度耗尽/地区拒绝识别。",
-    "前端与配套工具：修复 playground 视频轮询超时/异常恢复、core.js HTTP 环境复制兜底与换 Key 同步更新扩展字段、pool.js 单行批量与多行 JSON 导入识别、updater.js repo_url 校验、油猴脚本域名精确匹配/Escape 关闭与剪贴板检测、get_muse_cookie 随机临时目录与 mailtm_otp 加密密码及网络重试、Nginx 示例 900s 超时。",
-    "配套版本：浏览器扩展保持 1.0.4、油猴脚本保持 1.1.3（含域名匹配与交互修复），只需更新服务镜像即可。"
+    "1.6.24 第二轮全站体检与功能完善：接口测试页新增在线流式对话测试（支持 AbortController 中止、首字延迟 TTFT 与总耗时统计）；账号池新增搜索、状态筛选与一键解除全部视频冷却接口（POST /admin/accounts/clear-cooldowns）；系统设置页新增运行状态概览卡片（版本、运行时长、并发槽位、活跃任务与媒体磁盘占用）。",
+    "可靠性与安全加固：修复 One-Tap 续签期间被删除 Cookie 被旧快照复活与畸形 Max-Age 崩溃问题；wake_vm 校验头过滤临时鉴权 Cookie；extract_bytes / _download_fallback 接入任务 deadline 与 cancel 信号；CDP.pump() 加锁、http_json() 增加 raise_for_status()；存储定时清理跳过软链；admin_repo_push 的 .env 写入移至线程执行；前端统一 safeUrl() 校验且刷新媒体库不再误关当前播放弹窗。",
+    "扩展与工具改进：扩展密码框改为 type=password 并自动识别本地/局域网地址默认 http://；Windows 启动脚本支持系统环境变量优先覆盖 .env；mailtm_otp 验证码提取优先选择 6 位非年份数字；缩略图允许文件名含双点但仍拦截目录穿越。",
+    "1.6.23 延续：Anthropic /v1/messages 多模态图片输入与 timeout 支持、SOCKS5/SOCKS5h 更新代理、任务列表总数/截断提示、智能后台轮询及全站安全修复。",
+    "配套版本：浏览器扩展 1.0.4（含密码框与局域网协议优化）、油猴脚本 1.1.3，更新服务即可生效。"
   ],
   "highlights_en": [
-    "1.6.23 full-site audit, hardening & feature enhancements: adds image vision input (base64/URL) and timeout parameter support to Anthropic /v1/messages; enables SOCKS5/SOCKS5h for GITHUB_UPDATE_PROXY; returns total/truncated metadata on /admin/tasks with UI indicator; adds visibility/auth/in-flight guards to admin polling; preserves quota button SVG icons.",
-    "Security hardening: fixes task-list DOM XSS, .env newline injection and RLock concurrency, case-insensitive tarball exclusion with 50 MiB streaming cap, auth on /admin/update/check & /admin/repo/status, multipart part-size and field-type guards, video content path checks, Windows launcher command-injection guards, GitHub Actions expression injection & CLI token exposure, and .gitignore/.dockerignore secret rules.",
-    "Backend & engine resilience: fixes GIT_ASKPASS wrappers, atomic proxy binding on account import, chat failover and 3-char streaming tool-call fence detection, Anthropic error schema on /v1/messages, response.failed error payloads, 404 on missing b64_json media, store fsync & leap-day reset parsing, DefaultSelector with idle timeout in proxy relay, engine stop/Windows process-tree/msedge cleanup, lightbox auto-close, rejected non-video cleanup, Ctrl+Enter fallback, and Chinese quota/region refusal parsing.",
-    "Frontend & tools: hardens video polling in playground, HTTP clipboard fallback & rotateKey extension sync, single-line batch & multi-line JSON cookie import, updater repo_url validation, userscript domain matching/Escape close/clipboard checks, random profile dir in get_muse_cookie, secrets passwords & network retries in mailtm_otp, and 900s Nginx example timeouts.",
-    "Extension stays at 1.0.4 and userscript at 1.1.3 (with domain/UX fixes); update the service image only."
+    "1.6.24 round-2 audit & new features: adds an interactive streaming chat test in Playground (with Stop/AbortController, TTFT and total duration metrics); adds account pool search, status filter and batch clear-all-cooldowns (POST /admin/accounts/clear-cooldowns); adds a live runtime overview card in Settings (version, uptime, concurrency slots, active tasks and media disk usage).",
+    "Reliability & security hardening: prevents One-Tap renewal from resurrecting deleted cookies and handles malformed Max-Age headers; filters ephemeral auth cookies in wake_vm verify headers; threads task deadline and cancel events into extract_bytes and _download_fallback; locks CDP.pump() and calls raise_for_status() in http_json(); skips symlinks during media cleanup; offloads .env persistence in admin_repo_push; shares safeUrl() across media/playground and avoids closing the active video preview during media refreshes.",
+    "Extension & tools: switches popup API key input to password and defaults local/LAN hosts to http://; honors OS environment variables over .env in the Windows launcher; prefers non-year 6-digit OTP codes in mailtm_otp; allows benign double-dot filenames in thumbnails while blocking path traversal.",
+    "Carries forward 1.6.23: Anthropic /v1/messages image vision & timeout support, SOCKS5/SOCKS5h updater proxy, tasks total/truncated indicator, smart admin polling and security fixes.",
+    "Extension stays at 1.0.4 (with password input & LAN http:// default) and userscript at 1.1.3."
   ]
 }

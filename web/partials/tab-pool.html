@@ -85,7 +85,16 @@
           </h3>
           <span class="badge ok" id="keepaliveBadge" style="font-size:11px">● 自动保活轮转中 (15m)</span>
         </div>
-        <div class="card-bar-right">
+        <div class="card-bar-right" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+          <input type="search" id="poolSearch" placeholder="搜索标签 / ID / 代理" oninput="renderPool()" style="width:170px;padding:6px 10px;font-size:12px">
+          <select id="poolFilter" onchange="renderPool()" style="padding:6px 8px;font-size:12px">
+            <option value="">全部状态</option>
+            <option value="healthy">可用</option>
+            <option value="error">异常</option>
+            <option value="cooling">冷却中</option>
+            <option value="disabled">已禁用</option>
+          </select>
+          <button class="ghost" id="btnClearAllCooldowns" onclick="clearAllCooldowns()" style="display:none;font-size:12px;padding:6px 12px">解除全部冷却</button>
           <button class="secondary" id="btnKeepaliveAll" onclick="keepaliveAll()" style="font-size:12px;padding:6px 14px">⚡ 一键保活所有账号</button>
         </div>
       </div>

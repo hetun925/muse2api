@@ -121,7 +121,10 @@ function log(html, cls) {
 function normBase(v) {
   let s = (v || '').trim();
   if (!s) return '';
-  if (!/^https?:\/\//i.test(s)) s = 'https://' + s;
+  if (!/^https?:\/\//i.test(s)) {
+    const isLocal = /^(localhost|127\.|\[?::1\]?|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.)/i.test(s);
+    s = (isLocal ? 'http://' : 'https://') + s;
+  }
   s = s.replace(/\/+$/, '');
   s = s.replace(/\/v1$/i, '');
   return s;

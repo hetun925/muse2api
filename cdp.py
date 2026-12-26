@@ -85,17 +85,18 @@ class CDP:
 
     def pump(self, seconds: float, on_event=None, sock_timeout: float = 2.0):
         """在 seconds 秒内持续读取事件，交给回调处理。"""
-        end = time.monotonic() + max(0.0, seconds)
-        try:
-            while time.monotonic() < end:
-                ev = self._recv_until(end, sock_timeout)
-                if ev is not None and on_event and "method" in ev:
-                    on_event(ev)
-        finally:
+        with self._lock:
+            end = time.monotonic() + max(0.0, seconds)
             try:
-                self.ws.settimeout(self.timeout)
-            except Exception:
-                pass
+                while time.monotonic() < end:
+                    ev = self._recv_until(end, sock_timeout)
+                    if ev is not None and on_event and "method" in ev:
+                        on_event(ev)
+            finally:
+                try:
+                    self.ws.settimeout(self.timeout)
+                except Exception:
+                    pass
 
     def close(self):
         with self._lock:
@@ -106,4 +107,6 @@ class CDP:
 
 
 def http_json(url: str, timeout: float = 5.0):
-    return requests.get(url, timeout=timeout).json()
+    resp = requests.get(url, timeout=timeout)
+    resp.raise_for_status()
+    return resp.json()

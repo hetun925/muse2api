@@ -1,6 +1,20 @@
   <!-- ==================== 接口测试 ==================== -->
   <section class="tab" id="tab-play">
     <div class="card">
+      <h3>在线流式对话测试 <span class="tag">POST /v1/chat/completions</span></h3>
+      <div class="hint">实时验证 SSE 流式对话输出、首字延迟（TTFT）与总耗时。</div>
+      <div class="row">
+        <div style="flex:1"><label for="chatPrompt">对话内容</label>
+          <input type="text" id="chatPrompt" value="请用三句话介绍一下 muse2api 的核心功能。"></div>
+      </div>
+      <div style="margin-top:12px;display:flex;gap:8px;align-items:center">
+        <button class="primary-lg" id="chatBtn" onclick="runChat()">开始对话</button>
+        <button class="ghost" id="chatStopBtn" onclick="stopChat()" style="display:none">停止</button>
+      </div>
+      <div class="result" id="chatRes"></div>
+    </div>
+
+    <div class="card">
       <h3>在线生图测试 <span class="tag">POST /v1/images/generations</span></h3>
       <div class="hint">真实调用 muse.ai 生成，图片约 10–30 秒返回。</div>
       <div class="row">

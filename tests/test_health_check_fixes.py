@@ -270,10 +270,98 @@ class HealthCheckRegressionTests(unittest.TestCase):
         self.assertTrue(data["truncated"])
         self.assertEqual(len(data["tasks"]), 1)
 
-    def test_version_json_is_1_6_23(self):
+    def test_version_json_is_1_6_24(self):
         ver = json.loads((ROOT / "version.json").read_text(encoding="utf-8"))["version"]
-        self.assertEqual(ver, "1.6.23")
-        self.assertEqual(app._runtime_app_version(), "1.6.23")
+        self.assertEqual(ver, "1.6.24")
+        self.assertEqual(app._runtime_app_version(), "1.6.24")
+
+    def test_clear_all_video_cooldowns_endpoint(self):
+        with tempfile.TemporaryDirectory() as td:
+            cfg = type("Cfg", (), {
+                "accounts_file": os.path.join(td, "accounts.json"),
+                "tasks_file": os.path.join(td, "tasks.json"),
+            })()
+            st = Store(cfg)
+            a1 = st.add_account({"hatch_sess": "s1"}, "a1")
+            a2 = st.add_account({"hatch_sess": "s2"}, "a2")
+            a1["video_cooldown_until"] = int(time.time()) + 3600
+            a2["video_cooldown_until"] = int(time.time()) - 10
+            with patch.object(app, "store", st):
+                status, _, body = asyncio.run(_asgi_request(
+                    "POST", "/admin/accounts/clear-cooldowns",
+                    headers={"Authorization": "Bearer hc-test-key"},
+                ))
+            self.assertEqual(status, 200)
+            self.assertEqual(json.loads(body), {"ok": True, "cleared": 1})
+            self.assertEqual(a1["video_cooldown_until"], 0)
+
+    def test_admin_status_includes_runtime_metrics(self):
+        status, _, body = asyncio.run(_asgi_request(
+            "GET", "/admin/status",
+            headers={"Authorization": "Bearer hc-test-key"},
+        ))
+        self.assertEqual(status, 200)
+        data = json.loads(body)
+        self.assertEqual(data["version"], "1.6.24")
+        self.assertIn("uptime_sec", data)
+        self.assertIn("concurrency", data)
+        self.assertIn("active_tasks", data)
+        self.assertIn("media_bytes", data)
+
+    def test_harvest_cookies_handles_malformed_max_age_and_tracks_deletions(self):
+        class FakeRawHeaders:
+            def getlist(self, name):
+                return [
+                    "foo=bar; Max-Age=--1",
+                    "old_tok=; Max-Age=0",
+                ]
+        fake_resp = type("Resp", (), {"raw": type("Raw", (), {"headers": FakeRawHeaders()})()})()
+        cur = {"old_tok": "stale"}
+        exp = {"old_tok": 9999999999}
+        deleted: set[str] = set()
+        E.MuseEngine._harvest_response_cookies(fake_resp, cur, exp, deleted_keys=deleted)
+        self.assertEqual(cur.get("foo"), "bar")
+        self.assertNotIn("old_tok", cur)
+        self.assertIn("old_tok", deleted)
+
+    def test_mailtm_extract_otp_prefers_non_year_code(self):
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("mailtm_otp", ROOT / "tools" / "mailtm_otp.py")
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        self.assertEqual(mod.extract_otp_code("Copyright 2026 - Your code is 482913"), "482913")
+        self.assertEqual(mod.extract_otp_code("Your code is 2026"), "2026")
+
+    def test_cdp_http_json_raises_on_http_error(self):
+        import cdp as cdp_mod
+        class BadResp:
+            def raise_for_status(self):
+                raise RuntimeError("500 error")
+            def json(self):
+                return {}
+        with patch("requests.get", return_value=BadResp()):
+            with self.assertRaises(RuntimeError):
+                cdp_mod.http_json("http://127.0.0.1:9/json/version")
+
+    def test_thumbnails_allows_double_dot_inside_filename(self):
+        import thumbnails as th
+        with tempfile.TemporaryDirectory() as td:
+            with self.assertRaises(FileNotFoundError):
+                th.video_thumbnail(td, td, "clip..final.mp4")
+            with self.assertRaises(ValueError):
+                th.video_thumbnail(td, td, "..")
+            with self.assertRaises(ValueError):
+                th.video_thumbnail(td, td, ".hidden.mp4")
+
+    def test_round2_ui_features_present(self):
+        play_html = (ROOT / "web" / "partials" / "tab-play.html").read_text(encoding="utf-8")
+        pool_html = (ROOT / "web" / "partials" / "tab-pool.html").read_text(encoding="utf-8")
+        settings_html = (ROOT / "web" / "partials" / "tab-settings.html").read_text(encoding="utf-8")
+        self.assertIn('id="chatPrompt"', play_html)
+        self.assertIn('id="poolSearch"', pool_html)
+        self.assertIn('id="poolFilter"', pool_html)
+        self.assertIn('id="btnClearAllCooldowns"', pool_html)
+        self.assertIn('id="rtUptime"', settings_html)
 
 
 if __name__ == "__main__":

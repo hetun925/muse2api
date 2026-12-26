@@ -4,6 +4,7 @@ let _selectedMedia = new Set();
 let _mediaKind = '';
 let _mediaPage = 1;
 let _mediaPageSize = 24;
+let _previewingMediaName = '';
 
 function releaseMediaPlayer(){
   const video = $('mediaPlayer').querySelector('video');
@@ -16,11 +17,12 @@ function releaseMediaPlayer(){
 }
 
 function closeMediaPreview(){
+  _previewingMediaName = '';
   releaseMediaPlayer();
   if ($('mediaDialog').open) $('mediaDialog').close();
 }
 
-$('mediaDialog').addEventListener('close', releaseMediaPlayer);
+$('mediaDialog').addEventListener('close', () => { _previewingMediaName = ''; releaseMediaPlayer(); });
 $('mediaDialog').addEventListener('click', e => {
   if (e.target === $('mediaDialog')) closeMediaPreview();
 });
@@ -35,7 +37,8 @@ function openMediaPreview(name){
   video.playsInline = true;
   video.preload = 'none';
   // The original video URL is assigned only after an explicit click.
-  video.src = media.url;
+  video.src = safeUrl(media.url);
+  _previewingMediaName = name;
   $('mediaPlayer').appendChild(video);
   if (!$('mediaDialog').open) $('mediaDialog').showModal();
   video.play().catch(() => {}); // Controls remain available if autoplay is blocked.
@@ -182,18 +185,18 @@ function renderMedia(){
       <span class="tile-kind ${m.kind === 'video' ? 'is-vid' : 'is-img'}">${kindLabel}</span>
       ${m.kind === 'video'
         ? `<button type="button" class="thumb" data-play-video aria-label="播放视频" title="播放视频">
-            ${m.thumbnail_url ? `<img src="${esc(m.thumbnail_url)}" loading="lazy" decoding="async" alt="" onerror="this.hidden=true">` : ''}
+            ${m.thumbnail_url ? `<img src="${esc(safeUrl(m.thumbnail_url))}" loading="lazy" decoding="async" alt="" onerror="this.hidden=true">` : ''}
             <span class="play-icon" aria-hidden="true">▶</span>
           </button>`
-        : `<div class="thumb"><img src="${esc(m.url)}" loading="lazy" alt=""></div>`}
+        : `<div class="thumb"><img src="${esc(safeUrl(m.url))}" loading="lazy" alt=""></div>`}
       <div class="meta">
         <div class="nm" title="${esc(m.name)}">${esc(m.name)}</div>
         <div style="margin-top:3px">${fmtBytes(m.bytes)} · ${fmtTime(m.mtime)}</div>
         <div class="ac">
-          <a class="tile-ic-btn info" href="${esc(m.url)}" target="_blank" rel="noopener noreferrer" ${m.kind === 'video' ? 'data-play-video' : ''} title="${openTip}" aria-label="${openTip}">
+          <a class="tile-ic-btn info" href="${esc(safeUrl(m.url))}" target="_blank" rel="noopener noreferrer" ${m.kind === 'video' ? 'data-play-video' : ''} title="${openTip}" aria-label="${openTip}">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
           </a>
-          <a class="tile-ic-btn" href="${esc(m.url)}" download title="下载" aria-label="下载">
+          <a class="tile-ic-btn" href="${esc(safeUrl(m.url))}" download title="下载" aria-label="下载">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
           </a>
           <button type="button" class="tile-ic-btn danger" data-del-media="${esc(m.name)}" title="删除" aria-label="删除">
@@ -254,12 +257,14 @@ async function delSelectedMedia(){
 }
 
 async function loadMedia(){
-  closeMediaPreview();
   try{
     const d = await api('/admin/media');
     const ms = d.media || [];
     _allMedia = ms;
     const validNames = new Set(ms.map(m => m.name));
+    if (_previewingMediaName && !validNames.has(_previewingMediaName)) {
+      closeMediaPreview();
+    }
     for (const name of Array.from(_selectedMedia)) {
       if (!validNames.has(name)) _selectedMedia.delete(name);
     }

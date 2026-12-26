@@ -54,6 +54,17 @@ def login(addr, pwd):
 CODE_RE = re.compile(r"(?<!\d)(\d{4,8})(?!\d)")
 
 
+def extract_otp_code(text: str) -> str | None:
+    codes = CODE_RE.findall(text or "")
+    if not codes:
+        return None
+    # Prefer 6-digit (or non-year) codes over bare 4-digit calendar years.
+    non_years = [c for c in codes if not (len(c) == 4 and 2020 <= int(c) <= 2039)]
+    pool = non_years or codes
+    six = [c for c in pool if len(c) == 6]
+    return six[0] if six else pool[0]
+
+
 def poll(token, timeout):
     """轮询新邮件，发现验证码就打印。返回验证码或 None。"""
     seen, deadline = set(), time.time() + timeout
@@ -76,11 +87,11 @@ def poll(token, timeout):
             subj = full.get("subject", "")
             body = full.get("text") or full.get("intro") or ""
             print(f"[+] 新邮件  来自 {frm}\n    主题：{subj}")
-            codes = CODE_RE.findall(f"{subj}\n{body}")
+            code = extract_otp_code(f"{subj}\n{body}")
             print(f"    正文：{body.strip()[:500]}")
-            if codes:
-                print(f"\n>>> 验证码：{codes[0]}\n")
-                return codes[0]
+            if code:
+                print(f"\n>>> 验证码：{code}\n")
+                return code
             print("    （未识别到验证码，继续等待…）\n")
         left = int(deadline - time.time())
         print(f"    等待中… 剩余 {left}s", end="\r", flush=True)

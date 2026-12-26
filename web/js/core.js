@@ -144,6 +144,11 @@ function fmtTime(ts){
   const p = n => String(n).padStart(2,'0');
   return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
 }
+function safeUrl(u){
+  const s = String(u == null ? '' : u).trim();
+  if ((s.startsWith('/') && !s.startsWith('//')) || /^https?:\/\//i.test(s)) return s;
+  return '#';
+}
 function ago(ts){
   if (!ts) return '从未';
   const s = Math.max(0, Math.floor(Date.now()/1000) - ts);

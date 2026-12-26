@@ -56,6 +56,8 @@ $DotEnv = Read-DotEnv -Path $EnvFile
 
 function Get-Cfg {
     param([string]$Name, $Default)
+    $envVal = [Environment]::GetEnvironmentVariable($Name)
+    if ($envVal) { return $envVal }
     if ($DotEnv.ContainsKey($Name) -and $DotEnv[$Name]) { return $DotEnv[$Name] }
     return $Default
 }

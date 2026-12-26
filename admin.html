@@ -840,7 +840,16 @@
           </h3>
           <span class="badge ok" id="keepaliveBadge" style="font-size:11px">● 自动保活轮转中 (15m)</span>
         </div>
-        <div class="card-bar-right">
+        <div class="card-bar-right" style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+          <input type="search" id="poolSearch" placeholder="搜索标签 / ID / 代理" oninput="renderPool()" style="width:170px;padding:6px 10px;font-size:12px">
+          <select id="poolFilter" onchange="renderPool()" style="padding:6px 8px;font-size:12px">
+            <option value="">全部状态</option>
+            <option value="healthy">可用</option>
+            <option value="error">异常</option>
+            <option value="cooling">冷却中</option>
+            <option value="disabled">已禁用</option>
+          </select>
+          <button class="ghost" id="btnClearAllCooldowns" onclick="clearAllCooldowns()" style="display:none;font-size:12px;padding:6px 12px">解除全部冷却</button>
           <button class="secondary" id="btnKeepaliveAll" onclick="keepaliveAll()" style="font-size:12px;padding:6px 14px">⚡ 一键保活所有账号</button>
         </div>
       </div>
@@ -1266,6 +1275,20 @@
   <!-- ==================== 接口测试 ==================== -->
   <section class="tab" id="tab-play">
     <div class="card">
+      <h3>在线流式对话测试 <span class="tag">POST /v1/chat/completions</span></h3>
+      <div class="hint">实时验证 SSE 流式对话输出、首字延迟（TTFT）与总耗时。</div>
+      <div class="row">
+        <div style="flex:1"><label for="chatPrompt">对话内容</label>
+          <input type="text" id="chatPrompt" value="请用三句话介绍一下 muse2api 的核心功能。"></div>
+      </div>
+      <div style="margin-top:12px;display:flex;gap:8px;align-items:center">
+        <button class="primary-lg" id="chatBtn" onclick="runChat()">开始对话</button>
+        <button class="ghost" id="chatStopBtn" onclick="stopChat()" style="display:none">停止</button>
+      </div>
+      <div class="result" id="chatRes"></div>
+    </div>
+
+    <div class="card">
       <h3>在线生图测试 <span class="tag">POST /v1/images/generations</span></h3>
       <div class="hint">真实调用 muse.ai 生成，图片约 10–30 秒返回。</div>
       <div class="row">
@@ -1509,6 +1532,21 @@ t = requests.post(<span class="s">"BASE/v1/videos"</span>, json={<span class="s"
           </div>
         </form>
       </div>
+
+      <div class="card" id="runtimeDiagPanel">
+        <h3>
+          <svg class="h-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+          运行状态概览
+        </h3>
+        <div class="hint">实时展示服务版本、运行时长、并发槽位、活跃任务与媒体存储占用。</div>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin-top:8px">
+          <div style="padding:10px 12px;border:1px solid var(--line);border-radius:9px;background:var(--bg2)"><div style="font-size:11px;color:var(--muted)">服务版本</div><div id="rtVersion" class="mono" style="font-size:15px;font-weight:600;margin-top:2px">—</div></div>
+          <div style="padding:10px 12px;border:1px solid var(--line);border-radius:9px;background:var(--bg2)"><div style="font-size:11px;color:var(--muted)">运行时长</div><div id="rtUptime" class="mono" style="font-size:15px;font-weight:600;margin-top:2px">—</div></div>
+          <div style="padding:10px 12px;border:1px solid var(--line);border-radius:9px;background:var(--bg2)"><div style="font-size:11px;color:var(--muted)">并发槽位</div><div id="rtConcurrency" class="mono" style="font-size:15px;font-weight:600;margin-top:2px">—</div></div>
+          <div style="padding:10px 12px;border:1px solid var(--line);border-radius:9px;background:var(--bg2)"><div style="font-size:11px;color:var(--muted)">活跃任务</div><div id="rtActiveTasks" class="mono" style="font-size:15px;font-weight:600;margin-top:2px">—</div></div>
+          <div style="padding:10px 12px;border:1px solid var(--line);border-radius:9px;background:var(--bg2)"><div style="font-size:11px;color:var(--muted)">媒体占用</div><div id="rtMediaBytes" class="mono" style="font-size:15px;font-weight:600;margin-top:2px">—</div></div>
+        </div>
+      </div>
     </div>
   </section>
 </main>
@@ -1721,6 +1759,23 @@ const I18N_EN = {
   "账号列表": "Accounts",
   "● 自动保活轮转中 (15m)": "● Auto keep-alive rotation on (15m)",
   "此实例通过镜像部署，请从配置的仓库分支更新容器": "This instance runs from a container image; update the container from the configured repository branch",
+  "搜索标签 / ID / 代理": "Search label / ID / proxy",
+  "全部状态": "All statuses",
+  "冷却中": "Cooling down",
+  "解除全部冷却": "Clear all cooldowns",
+  "没有符合筛选条件的账号": "No accounts match the current filter",
+  "运行状态概览": "Runtime overview",
+  "实时展示服务版本、运行时长、并发槽位、活跃任务与媒体存储占用。": "Live view of server version, uptime, concurrency slots, active tasks and media disk usage.",
+  "服务版本": "Version",
+  "运行时长": "Uptime",
+  "并发槽位": "Concurrency",
+  "活跃任务": "Active tasks",
+  "媒体占用": "Media disk",
+  "在线流式对话测试": "Streaming Chat Test",
+  "实时验证 SSE 流式对话输出、首字延迟（TTFT）与总耗时。": "Test SSE streaming chat output, time to first token (TTFT) and total duration.",
+  "对话内容": "Prompt",
+  "开始对话": "Send",
+  "停止": "Stop",
   "⚡ 一键保活所有账号": "⚡ Keep all accounts alive now",
   "标签": "Label",
   "账号 ID": "Account ID",
@@ -2391,6 +2446,11 @@ function fmtTime(ts){
   const p = n => String(n).padStart(2,'0');
   return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
 }
+function safeUrl(u){
+  const s = String(u == null ? '' : u).trim();
+  if ((s.startsWith('/') && !s.startsWith('//')) || /^https?:\/\//i.test(s)) return s;
+  return '#';
+}
 function ago(ts){
   if (!ts) return '从未';
   const s = Math.max(0, Math.floor(Date.now()/1000) - ts);
@@ -2666,50 +2726,13 @@ async function loadPool(){
       bar.style.display = 'none';
     }
 
-    if (!accounts.length){
-      $('poolBody').innerHTML = '<tr><td colspan="10" class="empty">还没有账号。去「获取 Cookie」页签按三步导入一个</td></tr>';
-      return;
+    const coolingCount = accounts.filter(a => a.enabled && a.video_cooldown_left > 0).length;
+    const clearCoolBtn = $('btnClearAllCooldowns');
+    if (clearCoolBtn) {
+      clearCoolBtn.style.display = coolingCount > 0 ? '' : 'none';
+      clearCoolBtn.textContent = (LANG === 'en' ? `Clear all cooldowns (${coolingCount})` : `解除全部冷却 (${coolingCount})`);
     }
-    $('poolBody').innerHTML = accounts.map(a => {
-      const safeId = encodeURIComponent(String(a.id));
-      const ok = a.ok;
-      const badge = !a.enabled ? '<span class="badge mute">已禁用</span>'
-                  : ok === true  ? '<span class="badge ok">● 可用</span>'
-                  : ok === false ? '<span class="badge bad">● 异常</span>'
-                  : '<span class="badge warn">○ 未检测</span>';
-      const cool = (a.enabled && a.video_cooldown_left > 0)
-                  ? ` <span class="badge warn" title="视频自动冷却至 ${fmtTime(a.video_cooldown_until)}（期间自动跳过该号发视频，图片/对话不受影响）\n原因：${esc(a.video_cooldown_reason || '')}">⏳ 冷却 ${fmtCooldownLeft(a.video_cooldown_left)}</span>`
-                  : '';
-      const miss = a.essential_ok ? '' : ' <span class="badge bad" title="缺少核心 cookie，无法生成">缺核心</span>';
-      return `<tr>
-        <td><b>${esc(a.label)}</b><div class="mono ellip proxy-summary" title="${esc(a.proxy?.server || '默认网络')}">${esc(a.proxy?.server || '默认网络')}</div>${proxyStatus(a)}</td>
-        <td class="mono">${esc(a.id)}</td>
-        <td>${badge}${cool}${miss}</td>
-        <td>${expiryBadge(a)}</td>
-        <td>${quotaBadge(a)}</td>
-        <td><label class="switch" title="${a.enabled ? '点击禁用' : '点击启用'}"><input type="checkbox" data-toggle-acc="${safeId}" ${a.enabled ? 'checked' : ''}><span class="slider"></span></label></td>
-        <td class="mono">${a.cookie_count}</td>
-        <td class="mono" title="${a.last_used ? fmtTime(a.last_used) : ''}">${ago(a.last_used)}</td>
-        <td class="mono ellip" title="${esc(a.note||'')}"><div class="note-ellip" title="${esc(a.note||'')}">${esc(a.note || '—')}</div></td>
-        <td><div class="acts">
-          <button class="ghost mini act-btn" data-pool-act="test" data-aid="${safeId}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="6 4 20 12 6 20 6 4"/></svg><span>测试</span></button>
-          <button class="ghost mini act-btn" data-pool-act="keepalive" data-aid="${safeId}" title="静默刷新会话令牌与有效期"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg><span>保活</span></button>
-          <button class="ghost mini act-btn" data-pool-act="quota" data-aid="${safeId}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg><span>额度</span></button>
-          <div class="more-wrap">
-            <button class="ghost mini more-trigger" type="button" aria-label="更多操作" aria-expanded="false" onclick="toggleRowMenu(event, this)">···</button>
-            <div class="more-menu" role="menu">
-              <button type="button" role="menuitem" data-pool-act="proxy" data-aid="${safeId}">代理</button>
-              <button type="button" role="menuitem" data-pool-act="rename" data-aid="${safeId}">改名</button>
-              <button type="button" role="menuitem" data-pool-act="cookies" data-aid="${safeId}">更新Cookie</button>${a.video_cooldown_left > 0 ? `
-              <button type="button" role="menuitem" data-pool-act="cooldown" data-aid="${safeId}">解除视频冷却</button>` : ''}
-              <div class="menu-sep"></div>
-              <button type="button" role="menuitem" class="danger-item" data-pool-act="del" data-aid="${safeId}">删除</button>
-            </div>
-          </div>
-        </div></td>
-      </tr>`;
-    }).join('');
-    bindPoolActions();
+    renderPool();
   }catch(e){
     $('poolBody').innerHTML = authOK === false
       ? '<tr><td colspan="10" class="empty">🔑 请先在右上角填入 API Key 并点「保存」</td></tr>'
@@ -2917,6 +2940,79 @@ async function testProxy(){
 $('proxyForm').addEventListener('submit', event => { event.preventDefault(); saveProxy(false); });
 $('proxyRemove').addEventListener('click', () => saveProxy(true));
 $('proxyTest').addEventListener('click', testProxy);
+
+async function clearAllCooldowns(){
+  if (!confirm(LANG === 'en' ? 'Clear active video cooldowns for all accounts?' : '确定解除所有账号当前的视频冷却？')) return;
+  try{
+    const r = await api('/admin/accounts/clear-cooldowns', {method:'POST'});
+    toast(LANG === 'en' ? `Cleared cooldowns for ${r.cleared || 0} account(s)` : `已解除 ${r.cleared || 0} 个账号的视频冷却`, 'ok');
+    loadPool();
+  }catch(e){ toast('解除冷却失败：' + e.message, 'bad'); }
+}
+
+function renderPool(){
+  if (!accounts.length){
+    $('poolBody').innerHTML = '<tr><td colspan="10" class="empty">还没有账号。去「获取 Cookie」页签按三步导入一个</td></tr>';
+    return;
+  }
+  const q = ($('poolSearch')?.value || '').trim().toLowerCase();
+  const st = ($('poolFilter')?.value || '').trim();
+  const filtered = accounts.filter(a => {
+    if (st === 'healthy' && !(a.enabled && a.ok === true)) return false;
+    if (st === 'error' && !(a.enabled && a.ok === false)) return false;
+    if (st === 'cooling' && !(a.enabled && a.video_cooldown_left > 0)) return false;
+    if (st === 'disabled' && a.enabled) return false;
+    if (q) {
+      const hay = `${a.label || ''} ${a.id || ''} ${a.proxy?.server || ''} ${a.note || ''}`.toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+  if (!filtered.length){
+    $('poolBody').innerHTML = '<tr><td colspan="10" class="empty">没有符合筛选条件的账号</td></tr>';
+    return;
+  }
+  $('poolBody').innerHTML = filtered.map(a => {
+    const safeId = encodeURIComponent(String(a.id));
+    const ok = a.ok;
+    const badge = !a.enabled ? '<span class="badge mute">已禁用</span>'
+                : ok === true  ? '<span class="badge ok">● 可用</span>'
+                : ok === false ? '<span class="badge bad">● 异常</span>'
+                : '<span class="badge warn">○ 未检测</span>';
+    const cool = (a.enabled && a.video_cooldown_left > 0)
+                ? ` <span class="badge warn" title="视频自动冷却至 ${fmtTime(a.video_cooldown_until)}（期间自动跳过该号发视频，图片/对话不受影响）\n原因：${esc(a.video_cooldown_reason || '')}">⏳ 冷却 ${fmtCooldownLeft(a.video_cooldown_left)}</span>`
+                : '';
+    const miss = a.essential_ok ? '' : ' <span class="badge bad" title="缺少核心 cookie，无法生成">缺核心</span>';
+    return `<tr>
+      <td><b>${esc(a.label)}</b><div class="mono ellip proxy-summary" title="${esc(a.proxy?.server || '默认网络')}">${esc(a.proxy?.server || '默认网络')}</div>${proxyStatus(a)}</td>
+      <td class="mono">${esc(a.id)}</td>
+      <td>${badge}${cool}${miss}</td>
+      <td>${expiryBadge(a)}</td>
+      <td>${quotaBadge(a)}</td>
+      <td><label class="switch" title="${a.enabled ? '点击禁用' : '点击启用'}"><input type="checkbox" data-toggle-acc="${safeId}" ${a.enabled ? 'checked' : ''}><span class="slider"></span></label></td>
+      <td class="mono">${a.cookie_count}</td>
+      <td class="mono" title="${a.last_used ? fmtTime(a.last_used) : ''}">${ago(a.last_used)}</td>
+      <td class="mono ellip" title="${esc(a.note||'')}"><div class="note-ellip" title="${esc(a.note||'')}">${esc(a.note || '—')}</div></td>
+      <td><div class="acts">
+        <button class="ghost mini act-btn" data-pool-act="test" data-aid="${safeId}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="6 4 20 12 6 20 6 4"/></svg><span>测试</span></button>
+        <button class="ghost mini act-btn" data-pool-act="keepalive" data-aid="${safeId}" title="静默刷新会话令牌与有效期"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg><span>保活</span></button>
+        <button class="ghost mini act-btn" data-pool-act="quota" data-aid="${safeId}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg><span>额度</span></button>
+        <div class="more-wrap">
+          <button class="ghost mini more-trigger" type="button" aria-label="更多操作" aria-expanded="false" onclick="toggleRowMenu(event, this)">···</button>
+          <div class="more-menu" role="menu">
+            <button type="button" role="menuitem" data-pool-act="proxy" data-aid="${safeId}">代理</button>
+            <button type="button" role="menuitem" data-pool-act="rename" data-aid="${safeId}">改名</button>
+            <button type="button" role="menuitem" data-pool-act="cookies" data-aid="${safeId}">更新Cookie</button>${a.video_cooldown_left > 0 ? `
+            <button type="button" role="menuitem" data-pool-act="cooldown" data-aid="${safeId}">解除视频冷却</button>` : ''}
+            <div class="menu-sep"></div>
+            <button type="button" role="menuitem" class="danger-item" data-pool-act="del" data-aid="${safeId}">删除</button>
+          </div>
+        </div>
+      </div></td>
+    </tr>`;
+  }).join('');
+  bindPoolActions();
+}
 
 async function keepaliveOne(id){
   toast('正在为该账号执行会话静默续期…');
@@ -3165,6 +3261,7 @@ let _selectedMedia = new Set();
 let _mediaKind = '';
 let _mediaPage = 1;
 let _mediaPageSize = 24;
+let _previewingMediaName = '';
 
 function releaseMediaPlayer(){
   const video = $('mediaPlayer').querySelector('video');
@@ -3177,11 +3274,12 @@ function releaseMediaPlayer(){
 }
 
 function closeMediaPreview(){
+  _previewingMediaName = '';
   releaseMediaPlayer();
   if ($('mediaDialog').open) $('mediaDialog').close();
 }
 
-$('mediaDialog').addEventListener('close', releaseMediaPlayer);
+$('mediaDialog').addEventListener('close', () => { _previewingMediaName = ''; releaseMediaPlayer(); });
 $('mediaDialog').addEventListener('click', e => {
   if (e.target === $('mediaDialog')) closeMediaPreview();
 });
@@ -3196,7 +3294,8 @@ function openMediaPreview(name){
   video.playsInline = true;
   video.preload = 'none';
   // The original video URL is assigned only after an explicit click.
-  video.src = media.url;
+  video.src = safeUrl(media.url);
+  _previewingMediaName = name;
   $('mediaPlayer').appendChild(video);
   if (!$('mediaDialog').open) $('mediaDialog').showModal();
   video.play().catch(() => {}); // Controls remain available if autoplay is blocked.
@@ -3343,18 +3442,18 @@ function renderMedia(){
       <span class="tile-kind ${m.kind === 'video' ? 'is-vid' : 'is-img'}">${kindLabel}</span>
       ${m.kind === 'video'
         ? `<button type="button" class="thumb" data-play-video aria-label="播放视频" title="播放视频">
-            ${m.thumbnail_url ? `<img src="${esc(m.thumbnail_url)}" loading="lazy" decoding="async" alt="" onerror="this.hidden=true">` : ''}
+            ${m.thumbnail_url ? `<img src="${esc(safeUrl(m.thumbnail_url))}" loading="lazy" decoding="async" alt="" onerror="this.hidden=true">` : ''}
             <span class="play-icon" aria-hidden="true">▶</span>
           </button>`
-        : `<div class="thumb"><img src="${esc(m.url)}" loading="lazy" alt=""></div>`}
+        : `<div class="thumb"><img src="${esc(safeUrl(m.url))}" loading="lazy" alt=""></div>`}
       <div class="meta">
         <div class="nm" title="${esc(m.name)}">${esc(m.name)}</div>
         <div style="margin-top:3px">${fmtBytes(m.bytes)} · ${fmtTime(m.mtime)}</div>
         <div class="ac">
-          <a class="tile-ic-btn info" href="${esc(m.url)}" target="_blank" rel="noopener noreferrer" ${m.kind === 'video' ? 'data-play-video' : ''} title="${openTip}" aria-label="${openTip}">
+          <a class="tile-ic-btn info" href="${esc(safeUrl(m.url))}" target="_blank" rel="noopener noreferrer" ${m.kind === 'video' ? 'data-play-video' : ''} title="${openTip}" aria-label="${openTip}">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>
           </a>
-          <a class="tile-ic-btn" href="${esc(m.url)}" download title="下载" aria-label="下载">
+          <a class="tile-ic-btn" href="${esc(safeUrl(m.url))}" download title="下载" aria-label="下载">
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
           </a>
           <button type="button" class="tile-ic-btn danger" data-del-media="${esc(m.name)}" title="删除" aria-label="删除">
@@ -3415,12 +3514,14 @@ async function delSelectedMedia(){
 }
 
 async function loadMedia(){
-  closeMediaPreview();
   try{
     const d = await api('/admin/media');
     const ms = d.media || [];
     _allMedia = ms;
     const validNames = new Set(ms.map(m => m.name));
+    if (_previewingMediaName && !validNames.has(_previewingMediaName)) {
+      closeMediaPreview();
+    }
     for (const name of Array.from(_selectedMedia)) {
       if (!validNames.has(name)) _selectedMedia.delete(name);
     }
@@ -3428,6 +3529,87 @@ async function loadMedia(){
     $('sMedia').textContent = ms.length;
     renderMedia();
   }catch(e){ $('mediaGrid').innerHTML = `<div class="empty">加载失败：${esc(e.message)}</div>`; }
+}
+
+let _chatAbort = null;
+
+function stopChat(){
+  if (_chatAbort) { _chatAbort.abort(); _chatAbort = null; }
+}
+
+async function runChat(){
+  const btn = $('chatBtn'), stopBtn = $('chatStopBtn'), box = $('chatRes');
+  const prompt = ($('chatPrompt')?.value || '').trim();
+  if (!prompt) return toast('请输入对话内容', 'warn');
+  if (_chatAbort) _chatAbort.abort();
+  const ctrl = new AbortController();
+  _chatAbort = ctrl;
+  btn.disabled = true;
+  if (stopBtn) stopBtn.style.display = '';
+  box.className = 'result show';
+  box.innerHTML = '<span class="spin"></span>正在建立流式对话连接…';
+  const t0 = performance.now();
+  let ttft = null;
+  let full = '';
+  try{
+    const headers = {'Content-Type': 'application/json'};
+    if (KEY) headers['Authorization'] = 'Bearer ' + KEY;
+    const res = await fetch('/v1/chat/completions', {
+      method: 'POST',
+      headers,
+      signal: ctrl.signal,
+      body: JSON.stringify({model: 'muse-spark', stream: true, messages: [{role: 'user', content: prompt}]}),
+    });
+    if (!res.ok) {
+      const txt = await res.text();
+      throw new Error(`HTTP ${res.status}: ${txt.slice(0, 200)}`);
+    }
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let buf = '';
+    const pre = document.createElement('pre');
+    pre.className = 'out';
+    pre.style.whiteSpace = 'pre-wrap';
+    const meta = document.createElement('div');
+    meta.className = 'mono';
+    meta.style.cssText = 'color:var(--muted);font-size:12px;margin-bottom:6px';
+    box.replaceChildren(meta, pre);
+    while (true) {
+      const {value, done} = await reader.read();
+      if (done) break;
+      buf += decoder.decode(value, {stream: true});
+      const lines = buf.split('\n');
+      buf = lines.pop() || '';
+      for (const rawLine of lines) {
+        const line = rawLine.trim();
+        if (!line.startsWith('data:')) continue;
+        const payload = line.slice(5).trim();
+        if (!payload || payload === '[DONE]') continue;
+        let obj;
+        try { obj = JSON.parse(payload); } catch(_) { continue; }
+        if (obj.error) throw new Error(obj.error.message || JSON.stringify(obj.error));
+        const delta = obj.choices?.[0]?.delta?.content || '';
+        if (delta) {
+          if (ttft === null) ttft = Math.round(performance.now() - t0);
+          full += delta;
+          pre.textContent = full;
+          meta.textContent = `TTFT ${ttft}ms · ${((performance.now() - t0) / 1000).toFixed(1)}s`;
+        }
+      }
+    }
+    const total = ((performance.now() - t0) / 1000).toFixed(1);
+    meta.textContent = `✓ 完成 · TTFT ${ttft ?? '—'}ms · 总耗时 ${total}s · ${full.length} 字符`;
+  }catch(e){
+    if (e.name === 'AbortError') {
+      box.insertAdjacentHTML('afterbegin', '<b style="color:var(--warn)">已手动停止</b> ');
+    } else {
+      box.innerHTML = `<b style="color:var(--bad)">✗ 对话失败</b><pre class="out">${esc(e.message)}</pre>`;
+    }
+  }finally{
+    if (_chatAbort === ctrl) _chatAbort = null;
+    btn.disabled = false;
+    if (stopBtn) stopBtn.style.display = 'none';
+  }
 }
 
 /* ================= 在线测试 ================= */
@@ -3461,7 +3643,7 @@ async function runImage(){
     if (!it) throw new Error('任务已完成但未返回图片数据');
     box.innerHTML = `<b style="color:var(--ok)">✓ 生成成功</b>
       <span class="mono" style="color:var(--muted);margin-left:10px">${((Date.now()-t0)/1000).toFixed(1)}s · ${fmtBytes(it.bytes)}</span>
-      <img src="${esc(it.url)}" alt="">
+      <img src="${esc(safeUrl(it.url))}" alt="">
       <pre class="out">${esc(JSON.stringify(r, null, 2))}</pre>`;
     loadMedia();
   }catch(e){
@@ -3499,7 +3681,7 @@ async function runVideo(){
         const vbytes = (s.result && s.result.bytes) || 0;
         box.innerHTML = `<b style="color:var(--ok)">✓ 生成成功</b>
           <span class="mono" style="color:var(--muted);margin-left:10px">${el}s · ${fmtBytes(vbytes)}</span>
-          <video src="${esc(vurl)}" controls playsinline></video>
+          <video src="${esc(safeUrl(vurl))}" controls playsinline></video>
           <pre class="out">${esc(JSON.stringify(s, null, 2))}</pre>`;
         loadMedia(); loadTasks();
         break;
@@ -3669,6 +3851,16 @@ function taskDuration(task) {
 }
 
 
+function fmtUptime(sec){
+  const s = Math.max(0, Math.floor(Number(sec) || 0));
+  const d = Math.floor(s / 86400);
+  const h = Math.floor((s % 86400) / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  if (d > 0) return `${d}d ${h}h ${m}m`;
+  if (h > 0) return `${h}h ${m}m`;
+  return `${m}m ${s % 60}s`;
+}
+
 /* ================= 总览刷新 ================= */
 async function loadStatus(){
   if (_statusInFlight) return;
@@ -3682,6 +3874,11 @@ async function loadStatus(){
     $('pBr').innerHTML = `<span class="led"></span>浏览器 <b>${d.browser_running ? '运行中' : '空闲'}</b>`;
     $('sMedia').textContent = d.media_count ?? 0;
     if (d.base_url){ $('dBase').textContent = d.base_url; $('inBase').value = d.base_url; }
+    if ($('rtVersion')) $('rtVersion').textContent = d.version ? ('v' + d.version) : '—';
+    if ($('rtUptime')) $('rtUptime').textContent = d.uptime_sec != null ? fmtUptime(d.uptime_sec) : '—';
+    if ($('rtConcurrency')) $('rtConcurrency').textContent = d.concurrency ? `${d.concurrency.in_use ?? 0} / ${d.concurrency.limit ?? 1}` : '—';
+    if ($('rtActiveTasks')) $('rtActiveTasks').textContent = String(d.active_tasks ?? 0);
+    if ($('rtMediaBytes')) $('rtMediaBytes').textContent = d.media_bytes != null ? fmtBytes(d.media_bytes) : '—';
   }catch(e){
     if (authOK === false){
       $('pSvc').className = 'pill';

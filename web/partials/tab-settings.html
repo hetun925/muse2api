@@ -60,5 +60,20 @@
           </div>
         </form>
       </div>
+
+      <div class="card" id="runtimeDiagPanel">
+        <h3>
+          <svg class="h-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+          运行状态概览
+        </h3>
+        <div class="hint">实时展示服务版本、运行时长、并发槽位、活跃任务与媒体存储占用。</div>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin-top:8px">
+          <div style="padding:10px 12px;border:1px solid var(--line);border-radius:9px;background:var(--bg2)"><div style="font-size:11px;color:var(--muted)">服务版本</div><div id="rtVersion" class="mono" style="font-size:15px;font-weight:600;margin-top:2px">—</div></div>
+          <div style="padding:10px 12px;border:1px solid var(--line);border-radius:9px;background:var(--bg2)"><div style="font-size:11px;color:var(--muted)">运行时长</div><div id="rtUptime" class="mono" style="font-size:15px;font-weight:600;margin-top:2px">—</div></div>
+          <div style="padding:10px 12px;border:1px solid var(--line);border-radius:9px;background:var(--bg2)"><div style="font-size:11px;color:var(--muted)">并发槽位</div><div id="rtConcurrency" class="mono" style="font-size:15px;font-weight:600;margin-top:2px">—</div></div>
+          <div style="padding:10px 12px;border:1px solid var(--line);border-radius:9px;background:var(--bg2)"><div style="font-size:11px;color:var(--muted)">活跃任务</div><div id="rtActiveTasks" class="mono" style="font-size:15px;font-weight:600;margin-top:2px">—</div></div>
+          <div style="padding:10px 12px;border:1px solid var(--line);border-radius:9px;background:var(--bg2)"><div style="font-size:11px;color:var(--muted)">媒体占用</div><div id="rtMediaBytes" class="mono" style="font-size:15px;font-weight:600;margin-top:2px">—</div></div>
+        </div>
+      </div>
     </div>
   </section>

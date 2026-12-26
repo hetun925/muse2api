@@ -35,7 +35,7 @@ def clear_thumbnail(cache_dir: str, name: str):
 
 
 def video_thumbnail(media_dir: str, cache_dir: str, name: str) -> Path:
-    if not name or "/" in name or "\\" in name or ".." in name:
+    if not name or name in (".", "..") or name.startswith(".") or "/" in name or "\\" in name:
         raise ValueError("Invalid media name")
     source = Path(media_dir).resolve() / name
     if source.is_symlink() or not source.is_file():
@@ -64,6 +64,8 @@ def video_thumbnail(media_dir: str, cache_dir: str, name: str) -> Path:
                     "scale=w='min(480,iw)':h='min(300,ih)':force_original_aspect_ratio=decrease",
                     "-threads", "1", "-q:v", "5", str(temporary),
                 ], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, timeout=20)
+            if not source.is_file():
+                raise FileNotFoundError(name)
             if not temporary.stat().st_size or source_version(source.stat()) != version:
                 raise ThumbnailUnavailable("Video changed or produced no frame")
             temporary.replace(target)

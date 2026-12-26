@@ -149,6 +149,16 @@ function taskDuration(task) {
 }
 
 
+function fmtUptime(sec){
+  const s = Math.max(0, Math.floor(Number(sec) || 0));
+  const d = Math.floor(s / 86400);
+  const h = Math.floor((s % 86400) / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  if (d > 0) return `${d}d ${h}h ${m}m`;
+  if (h > 0) return `${h}h ${m}m`;
+  return `${m}m ${s % 60}s`;
+}
+
 /* ================= 总览刷新 ================= */
 async function loadStatus(){
   if (_statusInFlight) return;
@@ -162,6 +172,11 @@ async function loadStatus(){
     $('pBr').innerHTML = `<span class="led"></span>浏览器 <b>${d.browser_running ? '运行中' : '空闲'}</b>`;
     $('sMedia').textContent = d.media_count ?? 0;
     if (d.base_url){ $('dBase').textContent = d.base_url; $('inBase').value = d.base_url; }
+    if ($('rtVersion')) $('rtVersion').textContent = d.version ? ('v' + d.version) : '—';
+    if ($('rtUptime')) $('rtUptime').textContent = d.uptime_sec != null ? fmtUptime(d.uptime_sec) : '—';
+    if ($('rtConcurrency')) $('rtConcurrency').textContent = d.concurrency ? `${d.concurrency.in_use ?? 0} / ${d.concurrency.limit ?? 1}` : '—';
+    if ($('rtActiveTasks')) $('rtActiveTasks').textContent = String(d.active_tasks ?? 0);
+    if ($('rtMediaBytes')) $('rtMediaBytes').textContent = d.media_bytes != null ? fmtBytes(d.media_bytes) : '—';
   }catch(e){
     if (authOK === false){
       $('pSvc').className = 'pill';

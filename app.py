@@ -135,9 +135,12 @@ CFG.ensure_dirs()
 def _runtime_app_version() -> str:
     try:
         with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "version.json"), encoding="utf-8") as handle:
-            return str(json.load(handle).get("version") or "1.6.23")
+            return str(json.load(handle).get("version") or "1.6.24")
     except Exception:
-        return "1.6.23"
+        return "1.6.24"
+
+
+_SERVER_STARTED_AT = time.time()
 
 
 app = FastAPI(title="muse2api", version=_runtime_app_version())
@@ -196,6 +199,11 @@ class ConcurrencyLock:
     def locked(self) -> bool:
         with self._count_lock:
             return self._active_count > 0
+
+    @property
+    def in_use(self) -> int:
+        with self._count_lock:
+            return self._active_count
 
     def __enter__(self):
         self.acquire()
@@ -2853,17 +2861,35 @@ def _clear_media_thumbnail(name: str):
 @app.get("/admin/status")
 def admin_status(_=Depends(auth)):
     base = _public_base()
+    media_count = 0
+    media_bytes = 0
+    if os.path.isdir(CFG.media_dir):
+        for name in os.listdir(CFG.media_dir):
+            if name.startswith("."):
+                continue
+            p = os.path.join(CFG.media_dir, name)
+            if os.path.islink(p) or not os.path.isfile(p):
+                continue
+            media_count += 1
+            try:
+                media_bytes += os.stat(p).st_size
+            except OSError:
+                pass
+    active_tasks = sum(
+        1 for t in store.list_tasks(500)
+        if t.get("status") in ("queued", "processing")
+    )
     return {
+        "version": _runtime_app_version(),
+        "uptime_sec": max(0, int(time.time() - _SERVER_STARTED_AT)),
+        "concurrency": {"limit": GEN_LOCK.limit, "in_use": GEN_LOCK.in_use},
+        "active_tasks": active_tasks,
         "accounts": store.list_accounts(),
         "stats": store.stats(),
         "generation_queue": QUEUE_POLICY.settings(),
         "tasks": store.list_tasks(20),
-        "media_count": sum(
-            1 for name in os.listdir(CFG.media_dir)
-            if not name.startswith(".")
-            and not os.path.islink(os.path.join(CFG.media_dir, name))
-            and os.path.isfile(os.path.join(CFG.media_dir, name))
-        ) if os.path.isdir(CFG.media_dir) else 0,
+        "media_count": media_count,
+        "media_bytes": media_bytes,
         "browser_running": bool(engine.proc and engine.proc.poll() is None),
         "essential_cookies": list(ESSENTIAL_COOKIES),
         "base_url": f"{base}/v1" if base else "",
@@ -2879,6 +2905,12 @@ def admin_status(_=Depends(auth)):
 @app.get("/admin/accounts")
 def list_accounts(_=Depends(auth)):
     return {"accounts": store.list_accounts(), "stats": store.stats()}
+
+
+@app.post("/admin/accounts/clear-cooldowns")
+def clear_all_cooldowns(_=Depends(auth)):
+    cleared = store.clear_all_video_cooldowns()
+    return {"ok": True, "cleared": cleared}
 
 
 @app.post("/admin/accounts")
@@ -3635,7 +3667,7 @@ def _cleanup_storage_sync() -> dict:
         for name in os.listdir(CFG.media_dir):
             p = os.path.join(CFG.media_dir, name)
             try:
-                if os.path.isfile(p) and os.stat(p).st_mtime < cutoff:
+                if not os.path.islink(p) and os.path.isfile(p) and os.stat(p).st_mtime < cutoff:
                     os.remove(p)
                     _clear_media_thumbnail(name)
                     removed_media += 1
@@ -4124,7 +4156,7 @@ async def admin_repo_push(payload: dict = Body(default={}), _=Depends(auth)):
     if new_token:
         if any(ch in new_token for ch in ("\r", "\n", "\x00")):
             raise HTTPException(400, "GitHub Token 不能包含换行符或空字符")
-        _persist_env("GITHUB_TOKEN", new_token)
+        await asyncio.to_thread(_persist_env, "GITHUB_TOKEN", new_token)
         os.environ["GITHUB_TOKEN"] = new_token
     token = new_token or _read_env_key("GITHUB_TOKEN")
 

@@ -129,50 +129,13 @@ async function loadPool(){
       bar.style.display = 'none';
     }
 
-    if (!accounts.length){
-      $('poolBody').innerHTML = '<tr><td colspan="10" class="empty">还没有账号。去「获取 Cookie」页签按三步导入一个</td></tr>';
-      return;
+    const coolingCount = accounts.filter(a => a.enabled && a.video_cooldown_left > 0).length;
+    const clearCoolBtn = $('btnClearAllCooldowns');
+    if (clearCoolBtn) {
+      clearCoolBtn.style.display = coolingCount > 0 ? '' : 'none';
+      clearCoolBtn.textContent = (LANG === 'en' ? `Clear all cooldowns (${coolingCount})` : `解除全部冷却 (${coolingCount})`);
     }
-    $('poolBody').innerHTML = accounts.map(a => {
-      const safeId = encodeURIComponent(String(a.id));
-      const ok = a.ok;
-      const badge = !a.enabled ? '<span class="badge mute">已禁用</span>'
-                  : ok === true  ? '<span class="badge ok">● 可用</span>'
-                  : ok === false ? '<span class="badge bad">● 异常</span>'
-                  : '<span class="badge warn">○ 未检测</span>';
-      const cool = (a.enabled && a.video_cooldown_left > 0)
-                  ? ` <span class="badge warn" title="视频自动冷却至 ${fmtTime(a.video_cooldown_until)}（期间自动跳过该号发视频，图片/对话不受影响）\n原因：${esc(a.video_cooldown_reason || '')}">⏳ 冷却 ${fmtCooldownLeft(a.video_cooldown_left)}</span>`
-                  : '';
-      const miss = a.essential_ok ? '' : ' <span class="badge bad" title="缺少核心 cookie，无法生成">缺核心</span>';
-      return `<tr>
-        <td><b>${esc(a.label)}</b><div class="mono ellip proxy-summary" title="${esc(a.proxy?.server || '默认网络')}">${esc(a.proxy?.server || '默认网络')}</div>${proxyStatus(a)}</td>
-        <td class="mono">${esc(a.id)}</td>
-        <td>${badge}${cool}${miss}</td>
-        <td>${expiryBadge(a)}</td>
-        <td>${quotaBadge(a)}</td>
-        <td><label class="switch" title="${a.enabled ? '点击禁用' : '点击启用'}"><input type="checkbox" data-toggle-acc="${safeId}" ${a.enabled ? 'checked' : ''}><span class="slider"></span></label></td>
-        <td class="mono">${a.cookie_count}</td>
-        <td class="mono" title="${a.last_used ? fmtTime(a.last_used) : ''}">${ago(a.last_used)}</td>
-        <td class="mono ellip" title="${esc(a.note||'')}"><div class="note-ellip" title="${esc(a.note||'')}">${esc(a.note || '—')}</div></td>
-        <td><div class="acts">
-          <button class="ghost mini act-btn" data-pool-act="test" data-aid="${safeId}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="6 4 20 12 6 20 6 4"/></svg><span>测试</span></button>
-          <button class="ghost mini act-btn" data-pool-act="keepalive" data-aid="${safeId}" title="静默刷新会话令牌与有效期"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg><span>保活</span></button>
-          <button class="ghost mini act-btn" data-pool-act="quota" data-aid="${safeId}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg><span>额度</span></button>
-          <div class="more-wrap">
-            <button class="ghost mini more-trigger" type="button" aria-label="更多操作" aria-expanded="false" onclick="toggleRowMenu(event, this)">···</button>
-            <div class="more-menu" role="menu">
-              <button type="button" role="menuitem" data-pool-act="proxy" data-aid="${safeId}">代理</button>
-              <button type="button" role="menuitem" data-pool-act="rename" data-aid="${safeId}">改名</button>
-              <button type="button" role="menuitem" data-pool-act="cookies" data-aid="${safeId}">更新Cookie</button>${a.video_cooldown_left > 0 ? `
-              <button type="button" role="menuitem" data-pool-act="cooldown" data-aid="${safeId}">解除视频冷却</button>` : ''}
-              <div class="menu-sep"></div>
-              <button type="button" role="menuitem" class="danger-item" data-pool-act="del" data-aid="${safeId}">删除</button>
-            </div>
-          </div>
-        </div></td>
-      </tr>`;
-    }).join('');
-    bindPoolActions();
+    renderPool();
   }catch(e){
     $('poolBody').innerHTML = authOK === false
       ? '<tr><td colspan="10" class="empty">🔑 请先在右上角填入 API Key 并点「保存」</td></tr>'
@@ -380,6 +343,79 @@ async function testProxy(){
 $('proxyForm').addEventListener('submit', event => { event.preventDefault(); saveProxy(false); });
 $('proxyRemove').addEventListener('click', () => saveProxy(true));
 $('proxyTest').addEventListener('click', testProxy);
+
+async function clearAllCooldowns(){
+  if (!confirm(LANG === 'en' ? 'Clear active video cooldowns for all accounts?' : '确定解除所有账号当前的视频冷却？')) return;
+  try{
+    const r = await api('/admin/accounts/clear-cooldowns', {method:'POST'});
+    toast(LANG === 'en' ? `Cleared cooldowns for ${r.cleared || 0} account(s)` : `已解除 ${r.cleared || 0} 个账号的视频冷却`, 'ok');
+    loadPool();
+  }catch(e){ toast('解除冷却失败：' + e.message, 'bad'); }
+}
+
+function renderPool(){
+  if (!accounts.length){
+    $('poolBody').innerHTML = '<tr><td colspan="10" class="empty">还没有账号。去「获取 Cookie」页签按三步导入一个</td></tr>';
+    return;
+  }
+  const q = ($('poolSearch')?.value || '').trim().toLowerCase();
+  const st = ($('poolFilter')?.value || '').trim();
+  const filtered = accounts.filter(a => {
+    if (st === 'healthy' && !(a.enabled && a.ok === true)) return false;
+    if (st === 'error' && !(a.enabled && a.ok === false)) return false;
+    if (st === 'cooling' && !(a.enabled && a.video_cooldown_left > 0)) return false;
+    if (st === 'disabled' && a.enabled) return false;
+    if (q) {
+      const hay = `${a.label || ''} ${a.id || ''} ${a.proxy?.server || ''} ${a.note || ''}`.toLowerCase();
+      if (!hay.includes(q)) return false;
+    }
+    return true;
+  });
+  if (!filtered.length){
+    $('poolBody').innerHTML = '<tr><td colspan="10" class="empty">没有符合筛选条件的账号</td></tr>';
+    return;
+  }
+  $('poolBody').innerHTML = filtered.map(a => {
+    const safeId = encodeURIComponent(String(a.id));
+    const ok = a.ok;
+    const badge = !a.enabled ? '<span class="badge mute">已禁用</span>'
+                : ok === true  ? '<span class="badge ok">● 可用</span>'
+                : ok === false ? '<span class="badge bad">● 异常</span>'
+                : '<span class="badge warn">○ 未检测</span>';
+    const cool = (a.enabled && a.video_cooldown_left > 0)
+                ? ` <span class="badge warn" title="视频自动冷却至 ${fmtTime(a.video_cooldown_until)}（期间自动跳过该号发视频，图片/对话不受影响）\n原因：${esc(a.video_cooldown_reason || '')}">⏳ 冷却 ${fmtCooldownLeft(a.video_cooldown_left)}</span>`
+                : '';
+    const miss = a.essential_ok ? '' : ' <span class="badge bad" title="缺少核心 cookie，无法生成">缺核心</span>';
+    return `<tr>
+      <td><b>${esc(a.label)}</b><div class="mono ellip proxy-summary" title="${esc(a.proxy?.server || '默认网络')}">${esc(a.proxy?.server || '默认网络')}</div>${proxyStatus(a)}</td>
+      <td class="mono">${esc(a.id)}</td>
+      <td>${badge}${cool}${miss}</td>
+      <td>${expiryBadge(a)}</td>
+      <td>${quotaBadge(a)}</td>
+      <td><label class="switch" title="${a.enabled ? '点击禁用' : '点击启用'}"><input type="checkbox" data-toggle-acc="${safeId}" ${a.enabled ? 'checked' : ''}><span class="slider"></span></label></td>
+      <td class="mono">${a.cookie_count}</td>
+      <td class="mono" title="${a.last_used ? fmtTime(a.last_used) : ''}">${ago(a.last_used)}</td>
+      <td class="mono ellip" title="${esc(a.note||'')}"><div class="note-ellip" title="${esc(a.note||'')}">${esc(a.note || '—')}</div></td>
+      <td><div class="acts">
+        <button class="ghost mini act-btn" data-pool-act="test" data-aid="${safeId}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="6 4 20 12 6 20 6 4"/></svg><span>测试</span></button>
+        <button class="ghost mini act-btn" data-pool-act="keepalive" data-aid="${safeId}" title="静默刷新会话令牌与有效期"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg><span>保活</span></button>
+        <button class="ghost mini act-btn" data-pool-act="quota" data-aid="${safeId}"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><line x1="18" y1="20" x2="18" y2="10"/><line x1="12" y1="20" x2="12" y2="4"/><line x1="6" y1="20" x2="6" y2="14"/></svg><span>额度</span></button>
+        <div class="more-wrap">
+          <button class="ghost mini more-trigger" type="button" aria-label="更多操作" aria-expanded="false" onclick="toggleRowMenu(event, this)">···</button>
+          <div class="more-menu" role="menu">
+            <button type="button" role="menuitem" data-pool-act="proxy" data-aid="${safeId}">代理</button>
+            <button type="button" role="menuitem" data-pool-act="rename" data-aid="${safeId}">改名</button>
+            <button type="button" role="menuitem" data-pool-act="cookies" data-aid="${safeId}">更新Cookie</button>${a.video_cooldown_left > 0 ? `
+            <button type="button" role="menuitem" data-pool-act="cooldown" data-aid="${safeId}">解除视频冷却</button>` : ''}
+            <div class="menu-sep"></div>
+            <button type="button" role="menuitem" class="danger-item" data-pool-act="del" data-aid="${safeId}">删除</button>
+          </div>
+        </div>
+      </div></td>
+    </tr>`;
+  }).join('');
+  bindPoolActions();
+}
 
 async function keepaliveOne(id){
   toast('正在为该账号执行会话静默续期…');

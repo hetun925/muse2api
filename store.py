@@ -469,6 +469,25 @@ class Store:
             _write(self.cfg.accounts_file, self.accounts)
             return int(until)
 
+    def clear_all_video_cooldowns(self) -> int:
+        """Clear active video cooldowns across all accounts; returns number cleared."""
+        with _LOCK:
+            now = int(time.time())
+            cleared = 0
+            for a in self.accounts:
+                if int(a.get("video_cooldown_until") or 0) > now:
+                    a["video_cooldown_until"] = 0
+                    a["video_cooldown_reason"] = ""
+                    a["video_quota_streak"] = 0
+                    a["video_timeout_streak"] = 0
+                    a["video_cooldown_cleared_at"] = now
+                    if (a.get("note") or "").startswith("⏳ 视频"):
+                        a["note"] = "已手动解除视频冷却"
+                    cleared += 1
+            if cleared:
+                _write(self.cfg.accounts_file, self.accounts)
+            return cleared
+
     def clear_video_cooldown(self, aid: str) -> bool:
         with _LOCK:
             now = int(time.time())

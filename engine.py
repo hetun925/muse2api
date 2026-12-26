@@ -755,7 +755,8 @@ class MuseEngine:
 
     @staticmethod
     def _harvest_response_cookies(resp, cur_cookies: dict, cur_exp: dict,
-                                  ignore_deletions: bool = False) -> bool:
+                                  ignore_deletions: bool = False,
+                                  deleted_keys: set[str] | None = None) -> bool:
         """按原始 Set-Cookie 顺序提取轮换 Cookie（兼容同响应先 Max-Age=0 清旧域再下发新值，及测试桩 CookieJar）。"""
         from email.utils import parsedate_to_datetime
         from http.cookies import SimpleCookie
@@ -783,22 +784,31 @@ class MuseEngine:
                     val = morsel.value
                     max_age = str(morsel["max-age"] or "").strip()
                     expires_raw = str(morsel["expires"] or "").strip()
+                    max_age_int = None
+                    if max_age:
+                        try:
+                            max_age_int = int(max_age)
+                        except ValueError:
+                            max_age_int = None
                     is_delete = (
                         val == ""
-                        or max_age == "0"
-                        or (max_age.lstrip("-").isdigit() and int(max_age) <= 0)
+                        or (max_age_int is not None and max_age_int <= 0)
                     )
                     if is_delete:
                         if not ignore_deletions:
                             cur_cookies.pop(name, None)
                             cur_exp.pop(name, None)
+                            if deleted_keys is not None:
+                                deleted_keys.add(name)
                         continue
+                    if deleted_keys is not None:
+                        deleted_keys.discard(name)
                     if cur_cookies.get(name) != val and name not in EPHEMERAL_AUTH_COOKIES:
                         rotated = True
                     cur_cookies[name] = val
                     exp_ts = None
-                    if max_age.isdigit():
-                        exp_ts = now_ts + int(max_age)
+                    if max_age_int is not None and max_age_int > 0:
+                        exp_ts = now_ts + max_age_int
                     elif expires_raw:
                         try:
                             exp_ts = int(parsedate_to_datetime(expires_raw).timestamp())
@@ -838,6 +848,7 @@ class MuseEngine:
         # 构造未登录态握手 Cookie 罐（剥离旧 hatch_sess / hatch_vml，保留 __Host-hatch_one_tap / device / datr）
         flow_jar = {k: v for k, v in base_cookies.items() if k not in ("hatch_sess", "hatch_vml")}
         flow_exp = {k: v for k, v in base_exp.items() if k in flow_jar}
+        deleted_keys: set[str] = set()
 
         base_headers = {
             "User-Agent": "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/135.0.0.0 Safari/537.36",
@@ -872,7 +883,7 @@ class MuseEngine:
                     f"One-Tap /{endpoint} 网络请求失败 ({type(exc).__name__})") from None
             if proxy and resp.status_code == 407:
                 raise MuseProxyError("账号代理认证失败 (HTTP 407)，One-Tap 免密续签中止")
-            MuseEngine._harvest_response_cookies(resp, flow_jar, flow_exp)
+            MuseEngine._harvest_response_cookies(resp, flow_jar, flow_exp, deleted_keys=deleted_keys)
             return resp
 
         r_restart = _post_native("restart", {})
@@ -933,11 +944,13 @@ class MuseEngine:
             raise MuseAuthError("One-Tap 免密续签未下发新 hatch_sess")
 
         merged_cookies = {
-            **{k: v for k, v in base_cookies.items() if k not in EPHEMERAL_AUTH_COOKIES},
+            **{k: v for k, v in base_cookies.items()
+               if k not in EPHEMERAL_AUTH_COOKIES and k not in deleted_keys and k != "hatch_vml"},
             **{k: v for k, v in flow_jar.items() if v and k not in EPHEMERAL_AUTH_COOKIES},
         }
         merged_exp = {
-            **{k: v for k, v in base_exp.items() if k not in EPHEMERAL_AUTH_COOKIES},
+            **{k: v for k, v in base_exp.items()
+               if k not in EPHEMERAL_AUTH_COOKIES and k not in deleted_keys and k != "hatch_vml"},
             **{k: v for k, v in flow_exp.items() if k not in EPHEMERAL_AUTH_COOKIES},
         }
         merged_cookies, merged_exp = clean_auth_cookies(merged_cookies, merged_exp)
@@ -1091,7 +1104,9 @@ class MuseEngine:
                     wake_requested = rw.status_code == 200
                     MuseEngine._harvest_response_cookies(
                         rw, cur_cookies, cur_exp, ignore_deletions=True)
-                    headers["Cookie"] = "; ".join(f"{k}={v}" for k, v in cur_cookies.items() if v)
+                    headers["Cookie"] = "; ".join(
+                        f"{k}={v}" for k, v in cur_cookies.items()
+                        if v and k not in EPHEMERAL_AUTH_COOKIES)
                     if wake_requested:
                         # HTTP 200 acknowledges the request; only session state confirms the VM woke.
                         verify = requests.get("https://muse.ai/api/session", headers=headers,
@@ -1320,7 +1335,7 @@ class MuseEngine:
                                                   **({"proxy": proxy} if proxy else {}))
                 if renewed.get("cookies"):
                     cookies = renewed["cookies"]
-                if renewed.get("cookies_exp"):
+                if renewed.get("cookies_exp") is not None:
                     expires = renewed["cookies_exp"]
                 if account_id:
                     if renewed.get("cookies") or renewed.get("one_tap_renewed"):
@@ -2618,11 +2633,20 @@ class MuseEngine:
             out += chunk
         return out
 
-    def extract_bytes(self, src: str, expect: str = "image", retries: int = 4):
+    def extract_bytes(self, src: str, expect: str = "image", retries: int = 4,
+                      deadline: float | None = None, stop_event=None):
         last = "未知"
         for _ in range(retries):
+            if stop_event is not None and stop_event.is_set():
+                raise MuseGenerationError("任务已取消")
+            call_timeout = 600.0
+            if deadline is not None:
+                remaining = deadline - time.monotonic()
+                if remaining <= 0:
+                    raise MuseGenerationError("等待生成超时，未完成媒体字节提取")
+                call_timeout = max(5.0, min(600.0, remaining))
             raw = self.page.js(self._EXTRACT_JS % (json.dumps(src), json.dumps(expect)),
-                               await_promise=True, timeout=600)
+                               await_promise=True, timeout=call_timeout)
             try:
                 info = json.loads(raw) if isinstance(raw, str) else raw
             except Exception:  # noqa: BLE001
@@ -2630,6 +2654,8 @@ class MuseEngine:
             if info.get("ok"):
                 return base64.b64decode(info["b64"]), info.get("mime", ""), info.get("url", "")
             last = info.get("err", "未知")
+            if deadline is not None and time.monotonic() + 2.0 >= deadline:
+                break
             time.sleep(2)
         raise MuseGenerationError(f"未能取回生成结果: {last}")
 
@@ -2758,7 +2784,10 @@ class MuseEngine:
             pass
 
     # ---------------- 下载兜底 ----------------
-    def _download_fallback(self, src: str, timeout: int = 180) -> str | None:
+    def _download_fallback(self, src: str, timeout: int = 180,
+                           deadline: float | None = None, stop_event=None) -> str | None:
+        if deadline is not None:
+            timeout = max(5, min(timeout, int(deadline - time.monotonic())))
         directory = self.download_dir
         before = set(os.listdir(directory))
         # ponytail: fail closed when the selected result has no local download;
@@ -2776,8 +2805,10 @@ class MuseEngine:
         })(%s)""" % json.dumps(src))
         if clicked == "none":
             return None
-        deadline = time.time() + timeout
-        while time.time() < deadline:
+        dl_deadline = time.time() + timeout
+        while time.time() < dl_deadline:
+            if stop_event is not None and stop_event.is_set():
+                return None
             time.sleep(1.5)
             new = [f for f in (set(os.listdir(directory)) - before)
                    if not f.endswith(".crdownload")]
@@ -3170,7 +3201,8 @@ class MuseEngine:
                 full = self._full_image_src(att) if expect == "image" else None
                 if full:
                     try:
-                        data, mime, url = self.extract_bytes(full["src"], expect=expect)
+                        data, mime, url = self.extract_bytes(
+                            full["src"], expect=expect, deadline=deadline, stop_event=stop_event)
                         if data and hashlib.sha256(data).hexdigest() in upload_hashes:
                             log.warning("查看器原图命中参考素材哈希，丢弃查看器结果并回退读取成品卡片缩略图")
                             data = mime = url = None
@@ -3183,7 +3215,8 @@ class MuseEngine:
                     self._close_viewer()
                 try:
                     if not data:
-                        data, mime, url = self.extract_bytes(selected_src, expect=expect)
+                        data, mime, url = self.extract_bytes(
+                            selected_src, expect=expect, deadline=deadline, stop_event=stop_event)
                 except Exception:  # noqa: BLE001
                     self._debug_dump("extract-fail")
 
@@ -3207,7 +3240,8 @@ class MuseEngine:
                             "via": "blob", "attachment": att.get("tid"),
                             "w": out_w, "h": out_h}
 
-                path = self._download_fallback(selected_src)
+                path = self._download_fallback(
+                    selected_src, deadline=deadline, stop_event=stop_event)
                 if not path:
                     raise MuseGenerationError("已生成但未能取回文件")
                 with open(path, "rb") as f:
