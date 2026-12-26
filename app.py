@@ -135,9 +135,9 @@ CFG.ensure_dirs()
 def _runtime_app_version() -> str:
     try:
         with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "version.json"), encoding="utf-8") as handle:
-            return str(json.load(handle).get("version") or "1.6.24")
+            return str(json.load(handle).get("version") or "1.6.25")
     except Exception:
-        return "1.6.24"
+        return "1.6.25"
 
 
 _SERVER_STARTED_AT = time.time()
@@ -224,9 +224,11 @@ class AccountPoolManager:
                 rotate: bool = True, force_rotate: bool = False,
                 timeout: float | None = 60.0, record_use: bool = True,
                 kind: str | None = None, extra_exclude: set[str] | None = None,
-                avoid_proxies: set[str] | None = None) -> dict:
+                avoid_proxies: set[str] | None = None,
+                allowed_ids: set[str] | list[str] | None = None) -> dict:
         deadline = None if timeout is None else time.monotonic() + timeout
         extra = set(extra_exclude or ())
+        allowed = set(allowed_ids) if allowed_ids is not None else None
         with self.cond:
             while True:
                 remaining = None if deadline is None else deadline - time.monotonic()
@@ -234,6 +236,8 @@ class AccountPoolManager:
                     raise MuseGenerationError("等待空闲账号超时，当前所有账号均处于繁忙中")
 
                 if account_id:
+                    if allowed is not None and account_id not in allowed:
+                        raise MuseAuthError(f"当前 API Key 无权使用账号 {account_id}")
                     acc = self.store.get_account(account_id)
                     if not acc or not acc.get("enabled", True):
                         raise MuseAuthError(f"指定账号 {account_id} 不存在或已禁用")
@@ -256,19 +260,23 @@ class AccountPoolManager:
                         pick_kw["kind"] = kind
                     if avoid_proxies:
                         pick_kw["avoid_proxies"] = avoid_proxies
+                    if allowed is not None:
+                        pick_kw["allowed_ids"] = allowed
                     acc = self.store.pick_account(**pick_kw)
                     if acc:
                         self.busy_accounts.add(acc["id"])
                         return acc
 
-                live = [a for a in self.store.accounts if a.get("enabled", True) and a.get("cookies")]
+                live = [a for a in self.store.accounts
+                        if a.get("enabled", True) and a.get("cookies")
+                        and (allowed is None or a["id"] in allowed)]
                 if not live:
-                    raise MuseAuthError("没有可用账号，请先在管理页面导入 cookie")
+                    raise MuseAuthError("当前 API Key 绑定的可用账号为空或均已禁用" if allowed is not None else "没有可用账号，请先在管理页面导入 cookie")
                 # Busy leases may free up; IDs excluded for this attempt never will.
                 if not account_id and extra and all(a["id"] in extra for a in live):
                     raise MuseGenerationError("本次任务没有其他可用账号")
-                if not account_id and kind == "video" and not self.store.has_non_cooling_video_account(extra):
-                    earliest = self.store.earliest_video_cooldown(extra)
+                if not account_id and kind == "video" and not self.store.has_non_cooling_video_account(extra, allowed_ids=allowed):
+                    earliest = self.store.earliest_video_cooldown(extra, allowed_ids=allowed)
                     if earliest and earliest > int(time.time()):
                         now_s = int(time.time())
                         left = max(60, earliest - now_s)
@@ -412,20 +420,91 @@ async def _validation_exc(request: Request, exc: RequestValidationError):
             "type": "invalid_request_error", "param": None, "code": 422}})
     return JSONResponse(status_code=422, content={"detail": errors})
 
+_MODELS_CREATED = 1765843200  # 2026-12-16
+
 MODELS = [
-    {"id": "muse-spark", "object": "model", "owned_by": "muse",
-     "description": "Muse Spark —— 文本 / 代码对话（网页免费额度，支持流式）"},
-    {"id": "muse-image", "object": "model", "owned_by": "muse",
-     "description": "Muse Image —— 文生图 / 图像编辑（网页免费额度）"},
-    {"id": "muse-video", "object": "model", "owned_by": "muse",
-     "description": "Muse Video —— 文生视频 / 图生视频（网页免费额度）"},
+    {
+        "id": "muse-spark",
+        "object": "model",
+        "created": _MODELS_CREATED,
+        "owned_by": "muse",
+        "name": "Muse Spark",
+        "type": "chat",
+        "description": "Muse Spark —— 文本 / 代码 / 多模态看图对话（网页免费额度，支持流式）",
+        "capabilities": ["chat", "stream", "vision", "code"],
+        "endpoints": ["/v1/chat/completions", "/v1/responses", "/v1/messages"],
+        "supports_streaming": True,
+        "supports_reference_media": True,
+    },
+    {
+        "id": "muse-image",
+        "object": "model",
+        "created": _MODELS_CREATED,
+        "owned_by": "muse",
+        "name": "Muse Image",
+        "type": "image",
+        "description": "Muse Image —— 文生图 / 图像编辑 / 多图参考（网页免费额度）",
+        "capabilities": ["text_to_image", "image_to_image", "image_edit", "multi_reference"],
+        "endpoints": ["/v1/images/generations", "/v1/images/edits", "/v1/images/tasks"],
+        "supports_streaming": False,
+        "supports_reference_media": True,
+        "supported_aspect_ratios": ["1:1", "16:9", "9:16", "4:3", "3:4", "3:2", "2:3"],
+        "max_reference_images": 10,
+    },
+    {
+        "id": "muse-video",
+        "object": "model",
+        "created": _MODELS_CREATED,
+        "owned_by": "muse",
+        "name": "Muse Video",
+        "type": "video",
+        "description": "Muse Video —— 文生视频 / 图生视频 / 音画同步（网页免费额度）",
+        "capabilities": ["text_to_video", "image_to_video", "video_edit", "video_extend", "audio_sync"],
+        "endpoints": ["/v1/videos", "/v1/videos/generations"],
+        "supports_streaming": False,
+        "supports_reference_media": True,
+        "supported_aspect_ratios": ["16:9", "9:16", "1:1", "4:3", "3:4", "21:9"],
+        "min_duration": 4,
+        "max_duration": 30,
+        "max_reference_images": 10,
+    },
     # Meta 2026-12-16 发布的新一代模型（官方 API 名）。网页按 agent 自动路由，
     # 这两个名字与 muse-image / muse-video 走同一条网页通道，方便按官方模型名配置的客户端直接用。
-    {"id": "muse-image-2.0", "object": "model", "owned_by": "muse",
-     "description": "Muse Image 2 —— 文生图 / 多图参考编辑，文字渲染更好（网页自动路由，等同 muse-image）"},
-    {"id": "muse-video-2.0", "object": "model", "owned_by": "muse",
-     "description": "Muse Video 2 —— 4–30 秒、6 种画幅、原生音画同步，支持视频编辑 / 续拍（网页自动路由，等同 muse-video）"},
+    {
+        "id": "muse-image-2.0",
+        "object": "model",
+        "created": _MODELS_CREATED,
+        "owned_by": "muse",
+        "name": "Muse Image 2.0",
+        "type": "image",
+        "description": "Muse Image 2 —— 文生图 / 多图参考编辑，文字渲染更好（网页自动路由，等同 muse-image）",
+        "capabilities": ["text_to_image", "image_to_image", "image_edit", "multi_reference", "text_rendering"],
+        "endpoints": ["/v1/images/generations", "/v1/images/edits", "/v1/images/tasks"],
+        "supports_streaming": False,
+        "supports_reference_media": True,
+        "supported_aspect_ratios": ["1:1", "16:9", "9:16", "4:3", "3:4", "3:2", "2:3"],
+        "max_reference_images": 10,
+    },
+    {
+        "id": "muse-video-2.0",
+        "object": "model",
+        "created": _MODELS_CREATED,
+        "owned_by": "muse",
+        "name": "Muse Video 2.0",
+        "type": "video",
+        "description": "Muse Video 2 —— 4–30 秒、6 种画幅、原生音画同步，支持视频编辑 / 续拍（网页自动路由，等同 muse-video）",
+        "capabilities": ["text_to_video", "image_to_video", "video_edit", "video_extend", "audio_sync"],
+        "endpoints": ["/v1/videos", "/v1/videos/generations"],
+        "supports_streaming": False,
+        "supports_reference_media": True,
+        "supported_aspect_ratios": ["16:9", "9:16", "1:1", "4:3", "3:4", "21:9"],
+        "min_duration": 4,
+        "max_duration": 30,
+        "max_reference_images": 10,
+    },
 ]
+
+_MODEL_MAP = {m["id"]: m for m in MODELS}
 
 # 下游（Codex / Cline / 各种客户端）习惯按 OpenAI、Anthropic 的名字传模型，
 # 这里统一映射到 muse 的真实能力上。
@@ -468,19 +547,146 @@ def resolve_model(name: str | None, default: str = "muse-image") -> str:
 
 
 # ------------------------- 鉴权 -------------------------
+def _extract_token(authorization: str | None, x_api_key: str | None) -> str:
+    if x_api_key and x_api_key.strip():
+        return x_api_key.strip()
+    if authorization and authorization.lower().startswith("bearer "):
+        parts = authorization.split(None, 1)
+        return parts[1].strip() if len(parts) > 1 else ""
+    return ""
+
+
+def _master_principal() -> dict:
+    return {"is_master": True, "id": None, "name": "master",
+            "allowed_accounts": [], "allowed_models": []}
+
+
 def auth(authorization: str | None = Header(default=None),
          x_api_key: str | None = Header(default=None, alias="x-api-key")):
+    """管理员主密钥鉴权（用于 /admin/* 管理接口）。"""
     if not CFG.api_key:
         return True
-    token = ""
-    if x_api_key and x_api_key.strip():
-        token = x_api_key.strip()
-    elif authorization and authorization.lower().startswith("bearer "):
-        parts = authorization.split(None, 1)
-        token = parts[1].strip() if len(parts) > 1 else ""
-    if not token or not secrets.compare_digest(token, CFG.api_key):
-        raise HTTPException(401, "API key 无效或缺失 (需提供 x-api-key 或 Authorization: Bearer)")
-    return True
+    token = _extract_token(authorization, x_api_key)
+    if token and secrets.compare_digest(token, CFG.api_key):
+        return True
+    if token and store.find_api_key_by_secret(token) is not None:
+        raise HTTPException(403, "仅管理员主密钥可访问管理接口")
+    raise HTTPException(401, "API key 无效或缺失 (需提供 x-api-key 或 Authorization: Bearer)")
+
+
+def api_auth(authorization: str | None = Header(default=None),
+             x_api_key: str | None = Header(default=None, alias="x-api-key")) -> dict:
+    """业务接口鉴权（用于 /v1/*）：支持主密钥与自定义子密钥（带账号/模型权限）。"""
+    token = _extract_token(authorization, x_api_key)
+    if not CFG.api_key and not token:
+        return _master_principal()
+    if CFG.api_key and token and secrets.compare_digest(token, CFG.api_key):
+        return _master_principal()
+    if token:
+        sub = store.find_api_key_by_secret(token)
+        if sub is not None:
+            if not sub.get("enabled", True):
+                raise HTTPException(403, "该 API Key 已被禁用")
+            store.touch_api_key(sub["id"])
+            return {
+                "is_master": False,
+                "id": sub["id"],
+                "name": sub.get("name") or sub["id"],
+                "allowed_accounts": list(sub.get("allowed_accounts") or []),
+                "allowed_models": list(sub.get("allowed_models") or []),
+            }
+    if not CFG.api_key:
+        return _master_principal()
+    raise HTTPException(401, "API key 无效或缺失 (需提供 x-api-key 或 Authorization: Bearer)")
+
+
+def _principal_allowed_accounts(principal) -> set[str] | None:
+    if not isinstance(principal, dict) or principal.get("is_master"):
+        return None
+    accs = [str(x).strip() for x in (principal.get("allowed_accounts") or []) if str(x).strip()]
+    return set(accs) if accs else None
+
+
+def _model_allowed(principal, model_id: str) -> bool:
+    if not isinstance(principal, dict) or principal.get("is_master"):
+        return True
+    allowed = [str(x).strip().lower() for x in (principal.get("allowed_models") or []) if str(x).strip()]
+    if not allowed:
+        return True
+    mid = (model_id or "").strip().lower()
+    if mid in allowed:
+        return True
+    resolved = resolve_model(mid, default=mid)
+    return resolved in allowed
+
+
+def _enforce_model_access(principal, requested_model: str | None, resolved_model: str) -> None:
+    if not isinstance(principal, dict) or principal.get("is_master"):
+        return
+    allowed = [str(x).strip().lower() for x in (principal.get("allowed_models") or []) if str(x).strip()]
+    if not allowed:
+        return
+    req_m = (requested_model or "").strip().lower()
+    res_m = (resolved_model or "").strip().lower()
+    if (req_m and req_m in allowed) or (res_m and res_m in allowed):
+        return
+    raise HTTPException(403, f"当前 API Key 无权调用模型 {requested_model or resolved_model}（允许的模型：{', '.join(allowed)}）")
+
+
+def _check_task_key_access(principal, task: dict) -> None:
+    if not isinstance(principal, dict) or principal.get("is_master"):
+        return
+    owner_kid = task.get("api_key_id")
+    if owner_kid and owner_kid != principal.get("id"):
+        raise HTTPException(403, "当前 API Key 无权访问该任务")
+
+
+def _validate_custom_apikey(raw_key: str) -> str:
+    k = str(raw_key or "").strip()
+    if len(k) < 8:
+        raise HTTPException(400, "自定义 API Key 长度至少 8 位")
+    if len(k) > 128:
+        raise HTTPException(400, "自定义 API Key 长度不能超过 128 位")
+    if any(ch.isspace() or ord(ch) < 33 or ord(ch) > 126 for ch in k):
+        raise HTTPException(400, "自定义 API Key 只能包含可见 ASCII 字符且不能含空格")
+    return k
+
+
+def _validate_allowed_models(models_in: list | None) -> list[str]:
+    if models_in is None:
+        return []
+    if not isinstance(models_in, list):
+        raise HTTPException(400, "allowed_models 必须是数组")
+    valid_ids = {m["id"] for m in MODELS}
+    cleaned: list[str] = []
+    for raw in models_in:
+        mid = str(raw or "").strip().lower()
+        if not mid:
+            continue
+        if mid not in valid_ids:
+            raise HTTPException(400, f"未知模型 ID: {mid}（可选：{', '.join(sorted(valid_ids))}）")
+        if mid not in cleaned:
+            cleaned.append(mid)
+    return cleaned
+
+
+def _public_apikey(item: dict) -> dict:
+    raw = str(item.get("key") or "")
+    masked = raw if len(raw) <= 10 else raw[:6] + "••••" + raw[-4:]
+    return {
+        "id": item.get("id"),
+        "name": item.get("name"),
+        "key": raw,
+        "masked_key": masked,
+        "enabled": bool(item.get("enabled", True)),
+        "allowed_accounts": list(item.get("allowed_accounts") or []),
+        "allowed_models": list(item.get("allowed_models") or []),
+        "note": item.get("note") or "",
+        "created_at": item.get("created_at"),
+        "updated_at": item.get("updated_at"),
+        "last_used": item.get("last_used"),
+        "use_count": int(item.get("use_count") or 0),
+    }
 
 
 # ------------------------- 请求模型 -------------------------
@@ -553,7 +759,8 @@ def _renew_and_persist(acc_id: str, wake_vm: bool = True, force: bool = False) -
 
 def safe_chat_stream(cookies: dict, prompt: str, expires: dict | None,
                      timeout: int, account_id: str | None,
-                     reference_images: list[str] | None = None):
+                     reference_images: list[str] | None = None,
+                     allowed_accounts: set[str] | None = None):
     """Acquire a generation slot before the account lease; release both after cleanup."""
     q = queue.Queue(maxsize=100)
     stop_event = threading.Event()
@@ -602,7 +809,8 @@ def safe_chat_stream(cookies: dict, prompt: str, expires: dict | None,
                     try:
                         alt = ACCOUNT_POOL.acquire(
                             rotate=True, force_rotate=True, timeout=pool_budget,
-                            extra_exclude=set(tried_ids))
+                            extra_exclude=set(tried_ids),
+                            allowed_ids=allowed_accounts)
                     except Exception:
                         break
                     if alt is None:
@@ -617,7 +825,8 @@ def safe_chat_stream(cookies: dict, prompt: str, expires: dict | None,
                 yielded = False
                 try:
                     if attempt == 0 and cur_id:
-                        ACCOUNT_POOL.acquire(account_id=cur_id, timeout=remaining_budget())
+                        ACCOUNT_POOL.acquire(account_id=cur_id, timeout=remaining_budget(),
+                                             allowed_ids=allowed_accounts)
                         leased_id = cur_id
                     if cur_id:
                         _bind_account_proxy(store.get_account(cur_id) or {})
@@ -1523,9 +1732,12 @@ def _run_generation(prompt: str, kind: str, timeout: int,
                     account_id: str | None = None, on_progress=None,
                     reference_image: str | None = None,
                     reference_images: list[str] | None = None,
-                    on_acquired=None, on_account=None, on_queue=None, on_error=None) -> tuple[dict, str | None]:
-    if not any(a.get("enabled", True) and a.get("cookies") for a in store.accounts):
-        raise MuseGenerationError("没有可用的生成账号，请检查账号池")
+                    on_acquired=None, on_account=None, on_queue=None, on_error=None,
+                    allowed_ids: set[str] | None = None) -> tuple[dict, str | None]:
+    if not any(a.get("enabled", True) and a.get("cookies")
+               and (allowed_ids is None or a["id"] in allowed_ids)
+               for a in store.accounts):
+        raise MuseGenerationError("当前 API Key 绑定的可用账号为空或均已禁用" if allowed_ids is not None else "没有可用的生成账号，请检查账号池")
     queue_timeout = QUEUE_POLICY.settings()["queue_timeout"]
     t0 = time.monotonic()
     acquired = GEN_LOCK.acquire(timeout=queue_timeout or None)
@@ -1534,22 +1746,23 @@ def _run_generation(prompt: str, kind: str, timeout: int,
     if not acquired:
         raise MuseGenerationError("排队时限已到，尚未开始生成；请稍后重试或调整独立排队时限")
     if (kind == "video" and not account_id and VIDEO_HEDGE and _overload_recent()
-            and _idle_account_count("video") >= 2 and GEN_LOCK.acquire(blocking=False)):
+            and _idle_account_count("video", allowed_ids=allowed_ids) >= 2 and GEN_LOCK.acquire(blocking=False)):
         # Both slots now belong to the two parallel attempts, which release them.
         return _run_generation_hedged(prompt, kind, timeout, on_progress, reference_image,
                                       reference_images, on_acquired, on_account, on_queue,
-                                      on_error, queued, queue_timeout)
+                                      on_error, queued, queue_timeout, allowed_ids=allowed_ids)
     try:
         return _run_generation_locked(prompt, kind, timeout, account_id,
                                       on_progress, reference_image, reference_images,
                                       on_acquired=on_acquired, on_account=on_account,
                                       on_queue=on_queue, on_error=on_error,
-                                      queued=queued, queue_timeout=queue_timeout)
+                                      queued=queued, queue_timeout=queue_timeout,
+                                      allowed_ids=allowed_ids)
     finally:
         GEN_LOCK.release()
 
 
-def _idle_account_count(kind: str | None = None) -> int:
+def _idle_account_count(kind: str | None = None, allowed_ids: set[str] | None = None) -> int:
     now = time.time()
     with ACCOUNT_POOL.cond:
         busy = set(ACCOUNT_POOL.busy_accounts)
@@ -1557,6 +1770,7 @@ def _idle_account_count(kind: str | None = None) -> int:
                if a.get("enabled", True) and a.get("cookies")
                and a.get("ok") is not False
                and a.get("id") not in busy
+               and (allowed_ids is None or a["id"] in allowed_ids)
                and (kind != "video" or (a.get("video_cooldown_until") or 0) <= now))
 
 
@@ -1571,7 +1785,8 @@ def _hedge_error(errors: list[BaseException]) -> BaseException:
 
 
 def _run_generation_hedged(prompt, kind, timeout, on_progress, reference_image, reference_images,
-                           on_acquired, on_account, on_queue, on_error, queued, queue_timeout):
+                           on_acquired, on_account, on_queue, on_error, queued, queue_timeout,
+                           allowed_ids: set[str] | None = None):
     """Run one video on two accounts at once; the first delivered video wins.
 
     The caller already holds two GEN_LOCK slots; each branch releases one.
@@ -1604,7 +1819,7 @@ def _run_generation_hedged(prompt, kind, timeout, on_progress, reference_image, 
                 on_queue=on_queue if index == 0 else None,
                 on_error=on_error, queued=queued if index == 0 else 0.0,
                 queue_timeout=queue_timeout if index == 0 else VIDEO_HEDGE_LEASE_TIMEOUT,
-                stop_event=stops[index])
+                stop_event=stops[index], allowed_ids=allowed_ids)
             results.put((index, True, res))
         except BaseException as exc:  # noqa: BLE001 - reported to the waiting caller
             results.put((index, False, exc))
@@ -1633,7 +1848,8 @@ def _run_generation_locked(prompt: str, kind: str, timeout: int,
                     reference_images: list[str] | None = None,
                     deadline=None, on_acquired=None, on_account=None,
                     on_queue=None, on_error=None, queued=0.0, queue_timeout=None,
-                    stop_event: threading.Event | None = None) -> tuple[dict, str | None]:
+                    stop_event: threading.Event | None = None,
+                    allowed_ids: set[str] | None = None) -> tuple[dict, str | None]:
     def cancelled() -> bool:
         return stop_event is not None and stop_event.is_set()
 
@@ -1645,7 +1861,7 @@ def _run_generation_locked(prompt: str, kind: str, timeout: int,
         remaining = max(0.001, queue_timeout - queued) if queue_timeout else None
         t0 = time.monotonic()
         try:
-            return ACCOUNT_POOL.acquire(timeout=remaining, **kwargs)
+            return ACCOUNT_POOL.acquire(timeout=remaining, allowed_ids=allowed_ids, **kwargs)
         finally:
             waited = time.monotonic() - t0
             queued += waited
@@ -1860,8 +2076,22 @@ def readyz():
 
 
 @app.get("/v1/models")
-def models(_=Depends(auth)):
-    return {"object": "list", "data": MODELS}
+def models(principal: dict = Depends(api_auth)):
+    return {"object": "list", "data": [m for m in MODELS if _model_allowed(principal, m["id"])]}
+
+
+@app.get("/v1/models/{model_id}")
+def get_model(model_id: str, principal: dict = Depends(api_auth)):
+    mid = (model_id or "").strip().lower()
+    item = _MODEL_MAP.get(mid)
+    if not item:
+        resolved = resolve_model(mid, default="")
+        item = _MODEL_MAP.get(resolved)
+    if not item:
+        raise HTTPException(404, f"模型不存在: {model_id}")
+    if not _model_allowed(principal, item["id"]) and not _model_allowed(principal, mid):
+        raise HTTPException(403, f"当前 API Key 无权访问模型 {model_id}")
+    return item
 
 
 # ------------------------- 生图 -------------------------
@@ -1905,7 +2135,9 @@ def _prepare_reference_images(images: list[str]) -> list[str]:
 
 
 def _queue_image(req: ImageRequest, prompt: str, reference_images: list[str],
-                 idempotency_key: str | None = None):
+                 idempotency_key: str | None = None,
+                 allowed_ids: set[str] | None = None,
+                 api_key_id: str | None = None):
     """Opt-in polling avoids reverse-proxy timeouts; no generation is repeated by polling."""
     if idempotency_key and len(idempotency_key) > 256:
         raise HTTPException(400, "Idempotency-Key too long")
@@ -1933,7 +2165,8 @@ def _queue_image(req: ImageRequest, prompt: str, reference_images: list[str],
         tid = task["id"]
         store.update_task(tid, api_prompt=prompt, size=req.size,
                           response_format=req.response_format, progress=0, queue_elapsed=0.0,
-                          image_request_key=key_hash, image_request_hash=request_hash)
+                          image_request_key=key_hash, image_request_hash=request_hash,
+                          api_key_id=api_key_id)
 
     def worker():
         timing = TaskTiming(store, tid)
@@ -1941,12 +2174,15 @@ def _queue_image(req: ImageRequest, prompt: str, reference_images: list[str],
             timing.acquired()
             store.update_task(tid, progress=5)
         try:
+            gen_kw = {}
+            if allowed_ids is not None:
+                gen_kw["allowed_ids"] = allowed_ids
             res, acc_id = _run_generation(
                 prompt, "image", req.timeout or CFG.image_timeout,
                 reference_images=reference_images,
                 on_progress=lambda p: store.update_task(tid, progress=p),
                 on_acquired=_on_acquired, on_account=timing.account,
-                on_queue=timing.queued, on_error=timing.error)
+                on_queue=timing.queued, on_error=timing.error, **gen_kw)
             # Store only media metadata, not large base64 payloads or reference credentials.
             store.update_task(tid, status="completed", progress=100, account=acc_id,
                               **timing.finish(),
@@ -1965,16 +2201,22 @@ def _queue_image(req: ImageRequest, prompt: str, reference_images: list[str],
 
 @app.post("/v1/images/tasks")
 def create_image_task(req: ImageRequest,
-                      idempotency_key: str | None = Header(default=None), _=Depends(auth)):
+                      idempotency_key: str | None = Header(default=None),
+                      principal: dict = Depends(api_auth)):
+    _enforce_model_access(principal, req.model, resolve_model(req.model, default="muse-image"))
+    allowed_ids = _principal_allowed_accounts(principal)
     refs = _prepare_reference_images(_image_references(req))
-    return _queue_image(req, build_image_prompt(req, _reference_kinds(refs)), refs, idempotency_key)
+    return _queue_image(req, build_image_prompt(req, _reference_kinds(refs)), refs, idempotency_key,
+                        allowed_ids=allowed_ids,
+                        api_key_id=principal.get("id") if isinstance(principal, dict) else None)
 
 
 @app.get("/v1/images/tasks/{task_id}")
-def get_image_task(task_id: str, _=Depends(auth)):
+def get_image_task(task_id: str, principal: dict = Depends(api_auth)):
     task = store.get_task(task_id)
     if not task or task.get("kind") != "image":
         raise HTTPException(404, "image task 不存在")
+    _check_task_key_access(principal, task)
     out = dict(task)
     if out.get("status") == "completed":
         req = ImageRequest(prompt=out["prompt"], size=out.get("size"),
@@ -1984,17 +2226,24 @@ def get_image_task(task_id: str, _=Depends(auth)):
 
 
 @app.post("/v1/images/generations")
-async def images_generations(req: ImageRequest, _=Depends(auth)):
+async def images_generations(req: ImageRequest, principal: dict = Depends(api_auth)):
+    _enforce_model_access(principal, req.model, resolve_model(req.model, default="muse-image"))
+    allowed_ids = _principal_allowed_accounts(principal)
     ref_images = await asyncio.to_thread(
         _prepare_reference_images, _image_references(req))
 
     prompt = build_image_prompt(req, _reference_kinds(ref_images))
     timeout = req.timeout or CFG.image_timeout
     if req.async_:
-        return _queue_image(req, prompt, ref_images)
+        return _queue_image(req, prompt, ref_images,
+                            allowed_ids=allowed_ids,
+                            api_key_id=principal.get("id") if isinstance(principal, dict) else None)
     try:
+        gen_kw = {"reference_images": ref_images}
+        if allowed_ids is not None:
+            gen_kw["allowed_ids"] = allowed_ids
         res, _acc = await asyncio.to_thread(
-            _run_generation, prompt, "image", timeout, reference_images=ref_images)
+            _run_generation, prompt, "image", timeout, **gen_kw)
     except MuseAuthError as exc:
         raise HTTPException(401, str(exc)) from exc
     except MuseGenerationError as exc:
@@ -2003,7 +2252,7 @@ async def images_generations(req: ImageRequest, _=Depends(auth)):
 
 
 @app.post("/v1/images/edits")
-async def images_edits(request: Request, _=Depends(auth)):
+async def images_edits(request: Request, principal: dict = Depends(api_auth)):
     """OpenAI 兼容的图生图/图像编辑接口，兼容 multipart/form-data 与 application/json。"""
     content_type = request.headers.get("content-type", "").lower()
     prompt = ""
@@ -2108,16 +2357,22 @@ async def images_edits(request: Request, _=Depends(auth)):
         )
     except ValidationError as exc:
         raise HTTPException(400, f"参数校验失败: {exc.errors()[0].get('loc')} {exc.errors()[0].get('msg')}") from None
+    _enforce_model_access(principal, req_obj.model, resolve_model(req_obj.model, default="muse-image"))
+    allowed_ids = _principal_allowed_accounts(principal)
     ref_image_data = await asyncio.to_thread(
         _prepare_reference_images, ref_image_data)
     full_prompt = build_image_prompt(req_obj, _reference_kinds(ref_image_data))
     gen_timeout = req_obj.timeout or CFG.image_timeout
     if req_obj.async_:
-        return _queue_image(req_obj, full_prompt, ref_image_data)
+        return _queue_image(req_obj, full_prompt, ref_image_data,
+                            allowed_ids=allowed_ids,
+                            api_key_id=principal.get("id") if isinstance(principal, dict) else None)
     try:
+        gen_kw = {"reference_images": ref_image_data}
+        if allowed_ids is not None:
+            gen_kw["allowed_ids"] = allowed_ids
         res, _acc = await asyncio.to_thread(
-            _run_generation, full_prompt, "image", gen_timeout,
-            reference_images=ref_image_data)
+            _run_generation, full_prompt, "image", gen_timeout, **gen_kw)
     except MuseAuthError as exc:
         raise HTTPException(401, str(exc)) from exc
     except MuseGenerationError as exc:
@@ -2129,13 +2384,16 @@ async def images_edits(request: Request, _=Depends(auth)):
 # ------------------------- 生视频（异步任务） -------------------------
 @app.post("/v1/videos")
 @app.post("/v1/videos/generations")
-async def create_video(req: VideoRequest, _=Depends(auth)):
+async def create_video(req: VideoRequest, principal: dict = Depends(api_auth)):
+    _enforce_model_access(principal, req.model, resolve_model(req.model, default="muse-video"))
+    allowed_ids = _principal_allowed_accounts(principal)
     live_video_accounts = [
         a for a in store.accounts
         if a.get("enabled", True) and a.get("cookies") and a.get("ok") is not False
+        and (allowed_ids is None or a["id"] in allowed_ids)
     ]
-    if live_video_accounts and not store.has_non_cooling_video_account():
-        earliest = store.earliest_video_cooldown()
+    if live_video_accounts and not store.has_non_cooling_video_account(allowed_ids=allowed_ids):
+        earliest = store.earliest_video_cooldown(allowed_ids=allowed_ids)
         now_s = int(time.time())
         if earliest and earliest > now_s:
             wake = store.format_cooldown_wake(earliest, now_s)
@@ -2154,7 +2412,8 @@ async def create_video(req: VideoRequest, _=Depends(auth)):
     req_dur = req.duration if req.duration is not None else req.seconds
     timeout = req.timeout or default_video_timeout(req_dur, CFG.video_timeout)
     task = store.create_task("video", req.prompt)
-    store.update_task(task["id"], api_prompt=prompt, queue_elapsed=0.0)
+    store.update_task(task["id"], api_prompt=prompt, queue_elapsed=0.0,
+                      api_key_id=principal.get("id") if isinstance(principal, dict) else None)
 
     store.update_task(task["id"], progress=10)
 
@@ -2166,9 +2425,12 @@ async def create_video(req: VideoRequest, _=Depends(auth)):
         try:
             def prog_cb(p):
                 store.update_task(task["id"], progress=p)
+            gen_kw = {}
+            if allowed_ids is not None:
+                gen_kw["allowed_ids"] = allowed_ids
             res, acc_id = _run_generation(prompt, "video", timeout, on_progress=prog_cb,
                                           reference_images=ref_images, on_acquired=_on_acquired, on_account=timing.account,
-                on_queue=timing.queued, on_error=timing.error)
+                on_queue=timing.queued, on_error=timing.error, **gen_kw)
             vurl = media_url(res["filename"])
             store.update_task(task["id"], status="completed", progress=100, account=acc_id,
                               **timing.finish(),
@@ -2188,10 +2450,11 @@ async def create_video(req: VideoRequest, _=Depends(auth)):
 
 @app.get("/v1/videos/{task_id}")
 @app.get("/v1/videos/generations/{task_id}")
-def get_video(task_id: str, _=Depends(auth)):
+def get_video(task_id: str, principal: dict = Depends(api_auth)):
     t = store.get_task(task_id)
     if not t or (t.get("kind") and t.get("kind") != "video"):
         raise HTTPException(404, "task 不存在")
+    _check_task_key_access(principal, t)
     out = dict(t)
     status = out.get("status")
     if status in ("succeeded", "success", "done"):
@@ -2213,7 +2476,7 @@ def get_video(task_id: str, _=Depends(auth)):
 
 @app.get("/v1/videos/{task_id}/content")
 @app.head("/v1/videos/{task_id}/content")
-def get_video_content(task_id: str, _=Depends(auth)):
+def get_video_content(task_id: str, principal: dict = Depends(api_auth)):
     """OpenAI Videos 兼容取片：把任务结果作为 video/mp4 流返回。
 
     网关（New API / One API 等）在拿不到上游直链时，会退回到
@@ -2225,6 +2488,10 @@ def get_video_content(task_id: str, _=Depends(auth)):
         raise HTTPException(404, "task 不存在")
     if t.get("kind") and t.get("kind") != "video":
         raise HTTPException(404, "该任务不是视频任务")
+    if isinstance(principal, dict) and not principal.get("is_master"):
+        owner_kid = t.get("api_key_id")
+        if owner_kid and owner_kid != principal.get("id"):
+            raise HTTPException(403, "当前 API Key 无权访问该任务")
     result = t.get("result") if isinstance(t.get("result"), dict) else {}
     url = t.get("url") or result.get("url") or ""
     name = result.get("filename") or os.path.basename(str(url).split("?", 1)[0])
@@ -2313,7 +2580,7 @@ _SSE_HEADERS = {
 
 
 @app.post("/v1/chat/completions")
-async def chat_completions(req: ChatRequest, response: Response = None, _=Depends(auth)):
+async def chat_completions(req: ChatRequest, response: Response = None, principal: dict = Depends(api_auth)):
     """OpenAI 兼容的对话接口 —— 各类智能体客户端都能接。
 
     说明：muse.ai 网页是**自动路由**的 agent，界面上没有模型选择器，所有请求
@@ -2342,10 +2609,12 @@ async def chat_completions(req: ChatRequest, response: Response = None, _=Depend
     images = await asyncio.to_thread(_prepare_reference_images, refs) if refs else []
 
     model = resolve_model(req.model, default="muse-spark")
+    _enforce_model_access(principal, req.model, model)
+    allowed_ids = _principal_allowed_accounts(principal)
     timeout = int(req.timeout or CFG.chat_timeout)
-    acc = store.pick_account(rotate=True)
+    acc = store.pick_account(rotate=True, **({"allowed_ids": allowed_ids} if allowed_ids is not None else {}))
     if not acc:
-        raise HTTPException(400, "没有可用账号，请先在管理页面导入 cookie")
+        raise HTTPException(400, "当前 API Key 绑定的可用账号为空" if allowed_ids is not None else "没有可用账号，请先在管理页面导入 cookie")
 
     cid = "chatcmpl-" + uuid.uuid4().hex[:24]
     created = int(time.time())
@@ -2375,9 +2644,11 @@ async def chat_completions(req: ChatRequest, response: Response = None, _=Depend
                         raw_out.append(piece)
                         yield piece
 
+                chat_kw = {"account_id": acc_id, "reference_images": images}
+                if allowed_ids is not None:
+                    chat_kw["allowed_accounts"] = allowed_ids
                 stream_gen = _tee(safe_chat_stream(
-                    cookies, prompt, expires, timeout, account_id=acc_id,
-                    reference_images=images))
+                    cookies, prompt, expires, timeout, **chat_kw))
                 if not tool_note:
                     for chunk in stream_gen:
                         for piece in _pace_text(chunk):
@@ -2433,9 +2704,11 @@ async def chat_completions(req: ChatRequest, response: Response = None, _=Depend
                                  headers=_usage_headers(_SSE_HEADERS))
 
     def run() -> str:
+        chat_kw = {"account_id": acc_id, "reference_images": images}
+        if allowed_ids is not None:
+            chat_kw["allowed_accounts"] = allowed_ids
         return "".join(safe_chat_stream(
-            cookies, prompt, expires, timeout, account_id=acc_id,
-            reference_images=images))
+            cookies, prompt, expires, timeout, **chat_kw))
 
     try:
         text = await asyncio.to_thread(run)
@@ -2502,7 +2775,7 @@ def _sse_event(event: str, data: dict) -> str:
 
 
 @app.post("/v1/responses")
-async def responses_api(req: ResponsesRequest, response: Response = None, _=Depends(auth)):
+async def responses_api(req: ResponsesRequest, response: Response = None, principal: dict = Depends(api_auth)):
     """OpenAI Responses API —— 新版 Codex 默认走这个端点。
 
     只实现 Codex 实际用到的子集：文本进 → 文本出（含流式事件）。
@@ -2518,10 +2791,12 @@ async def responses_api(req: ResponsesRequest, response: Response = None, _=Depe
     images = await asyncio.to_thread(_prepare_reference_images, refs) if refs else []
 
     model = resolve_model(req.model, default="muse-spark")
+    _enforce_model_access(principal, req.model, model)
+    allowed_ids = _principal_allowed_accounts(principal)
     timeout = int(req.timeout or CFG.chat_timeout)
-    acc = store.pick_account(rotate=True)
+    acc = store.pick_account(rotate=True, **({"allowed_ids": allowed_ids} if allowed_ids is not None else {}))
     if not acc:
-        raise HTTPException(400, "没有可用账号，请先在管理页面导入 cookie")
+        raise HTTPException(400, "当前 API Key 绑定的可用账号为空" if allowed_ids is not None else "没有可用账号，请先在管理页面导入 cookie")
 
     rid = "resp_" + uuid.uuid4().hex[:24]
     mid = "msg_" + uuid.uuid4().hex[:24]
@@ -2557,9 +2832,11 @@ async def responses_api(req: ResponsesRequest, response: Response = None, _=Depe
                     "part": {"type": "output_text", "text": "",
                              "annotations": []}})
                 full = ""
+                resp_kw = {"account_id": acc_id, "reference_images": images}
+                if allowed_ids is not None:
+                    resp_kw["allowed_accounts"] = allowed_ids
                 for chunk in safe_chat_stream(
-                        cookies, prompt, expires, timeout, account_id=acc_id,
-                        reference_images=images):
+                        cookies, prompt, expires, timeout, **resp_kw):
                     full += chunk
                     yield _sse_event("response.output_text.delta", {
                         "type": "response.output_text.delta", "item_id": mid,
@@ -2590,9 +2867,11 @@ async def responses_api(req: ResponsesRequest, response: Response = None, _=Depe
                                  headers=_usage_headers(_SSE_HEADERS))
 
     def run() -> str:
+        resp_kw = {"account_id": acc_id, "reference_images": images}
+        if allowed_ids is not None:
+            resp_kw["allowed_accounts"] = allowed_ids
         return "".join(safe_chat_stream(
-            cookies, prompt, expires, timeout, account_id=acc_id,
-            reference_images=images))
+            cookies, prompt, expires, timeout, **resp_kw))
 
     try:
         text = await asyncio.to_thread(run)
@@ -2643,7 +2922,7 @@ def _extract_anthropic_images(messages: list[dict]) -> list[str]:
 
 
 @app.post("/v1/messages")
-async def anthropic_messages(req: AnthropicMessagesRequest, response: Response = None, _=Depends(auth)):
+async def anthropic_messages(req: AnthropicMessagesRequest, response: Response = None, principal: dict = Depends(api_auth)):
     """Anthropic Messages API 兼容端点 —— 支持文本与图片多模态对话（含流式事件）。
 
     历史 tool_use / tool_result 块扁平化为纯文本上下文，不处理 req.tools，
@@ -2706,9 +2985,11 @@ async def anthropic_messages(req: AnthropicMessagesRequest, response: Response =
         prompt = "请描述并分析这些图片"
 
     model = resolve_model(req.model, default="muse-spark")
-    acc = store.pick_account(rotate=True)
+    _enforce_model_access(principal, req.model, model)
+    allowed_ids = _principal_allowed_accounts(principal)
+    acc = store.pick_account(rotate=True, **({"allowed_ids": allowed_ids} if allowed_ids is not None else {}))
     if not acc:
-        raise HTTPException(400, "没有可用账号，请先在管理页面导入 cookie")
+        raise HTTPException(400, "当前 API Key 绑定的可用账号为空" if allowed_ids is not None else "没有可用账号，请先在管理页面导入 cookie")
 
     msg_id = "msg_" + uuid.uuid4().hex[:24]
     acc_id, cookies, expires = acc["id"], acc["cookies"], acc.get("cookies_exp")
@@ -2716,6 +2997,8 @@ async def anthropic_messages(req: AnthropicMessagesRequest, response: Response =
     stream_kw: dict[str, Any] = {"account_id": acc_id}
     if images:
         stream_kw["reference_images"] = images
+    if allowed_ids is not None:
+        stream_kw["allowed_accounts"] = allowed_ids
 
     if req.stream:
         def sync_stream():
@@ -3303,6 +3586,102 @@ def rotate_apikey(_=Depends(auth)):
         CFG.api_key = new_key
     return {"ok": True, "api_key": new_key, "previous": old,
             "message": "已生成新 Key 并立即生效；旧 Key 已失效，请更新下游项目"}
+
+
+@app.put("/admin/apikey")
+def set_master_apikey(payload: dict = Body(...), _=Depends(auth)):
+    """自定义管理员主 API Key。"""
+    if API_KEY_FROM_ENV and _data_key_file():
+        raise HTTPException(409, "密钥由部署环境指定，请修改 MUSE2API_KEY 后重建容器或重启服务")
+    new_key = _validate_custom_apikey(payload.get("api_key") or "")
+    existing_sub = store.find_api_key_by_secret(new_key)
+    if existing_sub is not None:
+        raise HTTPException(409, "该密钥已被某个子 API Key 使用，请换一个")
+    with _KEY_LOCK:
+        _save_api_key(new_key)
+        CFG.api_key = new_key
+    return {"ok": True, "api_key": new_key, "message": "主 API Key 已更新并立即生效"}
+
+
+@app.get("/admin/apikeys")
+def list_apikeys(_=Depends(auth)):
+    return {
+        "api_keys": [_public_apikey(k) for k in store.list_api_keys()],
+        "models": MODELS,
+    }
+
+
+@app.post("/admin/apikeys")
+def create_apikey(payload: dict = Body(...), _=Depends(auth)):
+    if not isinstance(payload, dict):
+        raise HTTPException(400, "请求体必须是对象")
+    name = str(payload.get("name") or "").strip()
+    if not name:
+        raise HTTPException(400, "请填写密钥名称")
+    raw_key = str(payload.get("key") or "").strip()
+    key_val = _validate_custom_apikey(raw_key) if raw_key else ("m2a_" + secrets.token_hex(20))
+    if CFG.api_key and secrets.compare_digest(key_val, CFG.api_key):
+        raise HTTPException(409, "该密钥不能与管理员主密钥相同")
+    if store.find_api_key_by_secret(key_val) is not None:
+        raise HTTPException(409, "该 API Key 已存在，请换一个")
+    allowed_accounts = payload.get("allowed_accounts") or []
+    if not isinstance(allowed_accounts, list):
+        raise HTTPException(400, "allowed_accounts 必须是数组")
+    allowed_models = _validate_allowed_models(payload.get("allowed_models"))
+    item = store.add_api_key(
+        name=name,
+        key=key_val,
+        allowed_accounts=[str(x).strip() for x in allowed_accounts if str(x).strip()],
+        allowed_models=allowed_models,
+        enabled=bool(payload.get("enabled", True)),
+        note=str(payload.get("note") or ""),
+    )
+    return {"ok": True, "api_key": _public_apikey(item)}
+
+
+@app.patch("/admin/apikeys/{kid}")
+def patch_apikey(kid: str, payload: dict = Body(...), _=Depends(auth)):
+    if not isinstance(payload, dict):
+        raise HTTPException(400, "请求体必须是对象")
+    existing = store.get_api_key(kid)
+    if not existing:
+        raise HTTPException(404, "API Key 不存在")
+    updates: dict[str, Any] = {}
+    if "name" in payload:
+        name = str(payload.get("name") or "").strip()
+        if not name:
+            raise HTTPException(400, "密钥名称不能为空")
+        updates["name"] = name
+    if "key" in payload and payload.get("key") is not None and str(payload.get("key")).strip():
+        new_key = _validate_custom_apikey(str(payload["key"]))
+        if CFG.api_key and secrets.compare_digest(new_key, CFG.api_key):
+            raise HTTPException(409, "该密钥不能与管理员主密钥相同")
+        dup = store.find_api_key_by_secret(new_key)
+        if dup is not None and dup.get("id") != kid:
+            raise HTTPException(409, "该 API Key 已被占用")
+        updates["key"] = new_key
+    if "enabled" in payload:
+        updates["enabled"] = bool(payload.get("enabled"))
+    if "allowed_accounts" in payload:
+        raw_accs = payload.get("allowed_accounts") or []
+        if not isinstance(raw_accs, list):
+            raise HTTPException(400, "allowed_accounts 必须是数组")
+        updates["allowed_accounts"] = [str(x).strip() for x in raw_accs if str(x).strip()]
+    if "allowed_models" in payload:
+        updates["allowed_models"] = _validate_allowed_models(payload.get("allowed_models"))
+    if "note" in payload:
+        updates["note"] = str(payload.get("note") or "")
+    updated = store.update_api_key(kid, **updates)
+    if not updated:
+        raise HTTPException(404, "API Key 不存在")
+    return {"ok": True, "api_key": _public_apikey(updated)}
+
+
+@app.delete("/admin/apikeys/{kid}")
+def remove_apikey(kid: str, _=Depends(auth)):
+    if not store.delete_api_key(kid):
+        raise HTTPException(404, "API Key 不存在")
+    return {"ok": True, "deleted": kid}
 
 
 def _persist_env(key: str, value: str):

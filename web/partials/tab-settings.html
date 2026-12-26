@@ -31,6 +31,7 @@
               <input type="text" id="inKey" readonly>
               <button class="ghost mini" onclick="toggleKey()" id="keyEye">显示</button>
               <button class="ghost mini" onclick="copyKey()">复制</button>
+              <button class="ghost mini" onclick="setCustomMasterKey()">自定义</button>
               <button class="danger mini" onclick="rotateKey()">重新生成</button>
             </div>
           </div>
@@ -74,6 +75,27 @@
           <div style="padding:10px 12px;border:1px solid var(--line);border-radius:9px;background:var(--bg2)"><div style="font-size:11px;color:var(--muted)">活跃任务</div><div id="rtActiveTasks" class="mono" style="font-size:15px;font-weight:600;margin-top:2px">—</div></div>
           <div style="padding:10px 12px;border:1px solid var(--line);border-radius:9px;background:var(--bg2)"><div style="font-size:11px;color:var(--muted)">媒体占用</div><div id="rtMediaBytes" class="mono" style="font-size:15px;font-weight:600;margin-top:2px">—</div></div>
         </div>
+      </div>
+
+      <div class="card" id="multiApiKeyPanel" style="grid-column:1 / -1">
+        <div class="card-bar">
+          <div class="card-bar-left">
+            <h3 style="margin:0">
+              <svg class="h-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0 3 3L22 7l-3-3m-3.5 3.5L19 4"/></svg>
+              多 API Key 与权限管理 <span class="tag" id="apiKeyCount">0</span>
+            </h3>
+          </div>
+          <div class="card-bar-right">
+            <button class="secondary" onclick="openApiKeyDialog()" style="font-size:12px;padding:6px 14px">+ 新建 API Key</button>
+          </div>
+        </div>
+        <div class="hint">可为无限画布或不同下游应用创建多个自定义密钥，并精细限定每个密钥仅能调用指定<b>模型</b>与指定<b>账号</b>（不勾选表示不限制）。子密钥仅可用于 <code>/v1/*</code> 接口，不能访问管理台。</div>
+        <div class="tblwrap"><table>
+          <thead><tr>
+            <th>名称</th><th>密钥</th><th>允许模型</th><th>绑定账号</th><th>调用次数</th><th>启用</th><th>操作</th>
+          </tr></thead>
+          <tbody id="apiKeyBody"><tr><td colspan="7" class="empty">加载中…</td></tr></tbody>
+        </table></div>
       </div>
     </div>
   </section>

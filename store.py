@@ -6,6 +6,7 @@ import json
 import logging
 import os
 import re
+import secrets
 import shutil
 import tempfile
 import threading
@@ -189,6 +190,12 @@ class Store:
                 a["expires_at"] = account_expiry(
                     ce, a.get("expiry_anchor") or a.get("created_at"))
         self.tasks: dict[str, dict] = _read(cfg.tasks_file, {})
+        self._api_keys_file = getattr(
+            cfg, "api_keys_file",
+            os.path.join(os.path.dirname(cfg.accounts_file), "api_keys.json"),
+        )
+        self.api_keys: list[dict] = _read(self._api_keys_file, [])
+        self._last_apikey_disk_write = 0.0
         self.seed_video_history_from_tasks()
 
     # ---------- 账号 ----------
@@ -366,27 +373,33 @@ class Store:
         cur = now if now is not None else time.time()
         return (acc.get("video_cooldown_until") or 0) > cur
 
-    def earliest_video_cooldown(self, exclude_ids: set[str] | None = None) -> int | None:
+    def earliest_video_cooldown(self, exclude_ids: set[str] | None = None,
+                                allowed_ids: set[str] | list[str] | None = None) -> int | None:
         with _LOCK:
             now = int(time.time())
             excl = set(exclude_ids or [])
+            allowed = set(allowed_ids) if allowed_ids is not None else None
             live = [a for a in self.accounts
                     if a.get("enabled", True) and a.get("cookies")
-                    and a.get("ok") is not False and a["id"] not in excl]
+                    and a.get("ok") is not False and a["id"] not in excl
+                    and (allowed is None or a["id"] in allowed)]
             if not live:
                 return None
             if any((a.get("video_cooldown_until") or 0) <= now for a in live):
                 return 0
             return min(int(a.get("video_cooldown_until") or 0) for a in live)
 
-    def has_non_cooling_video_account(self, exclude_ids: set[str] | None = None) -> bool:
+    def has_non_cooling_video_account(self, exclude_ids: set[str] | None = None,
+                                      allowed_ids: set[str] | list[str] | None = None) -> bool:
         with _LOCK:
             now = time.time()
             excl = set(exclude_ids or [])
+            allowed = set(allowed_ids) if allowed_ids is not None else None
             return any(
                 a.get("enabled", True) and a.get("cookies")
                 and a.get("ok") is not False
                 and a["id"] not in excl
+                and (allowed is None or a["id"] in allowed)
                 and (a.get("video_cooldown_until") or 0) <= now
                 for a in self.accounts
             )
@@ -629,12 +642,17 @@ class Store:
                      force_rotate: bool = False, exclude_id: str | None = None,
                      exclude_ids: set[str] | list[str] | None = None,
                      avoid_proxies: set[str] | list[str] | None = None,
-                     record_use: bool = True, kind: str | None = None) -> dict | None:
+                     record_use: bool = True, kind: str | None = None,
+                     allowed_ids: set[str] | list[str] | None = None) -> dict | None:
         """选择可用账号：视频任务自动跳过处于 24h 额度冷却的账号，并优先按 24h 已出片数最少均摊负载。
-        exclude_ids: 需要排除的账号 ID 集合（例如正在被其他并发线程占用或本次已尝试失败的账号）。"""
+        exclude_ids: 需要排除的账号 ID 集合（例如正在被其他并发线程占用或本次已尝试失败的账号）。
+        allowed_ids: 可选的账号白名单集合（用于多 API Key 绑定指定账号）。"""
         with _LOCK:
             now = time.time()
-            live = [a for a in self.accounts if a.get("enabled", True) and a.get("cookies")]
+            allowed = set(allowed_ids) if allowed_ids is not None else None
+            live = [a for a in self.accounts
+                    if a.get("enabled", True) and a.get("cookies")
+                    and (allowed is None or a["id"] in allowed)]
             if not live:
                 return None
             blocked = set(exclude_ids or [])
@@ -847,3 +865,98 @@ class Store:
             self.tasks = {k: v for k, v in self.tasks.items() if k in keep_ids}
             _write(self.cfg.tasks_file, self.tasks)
             return max(0, removed)
+
+    # ---------- 多 API Key 与权限管理 ----------
+    def list_api_keys(self) -> list[dict]:
+        with _LOCK:
+            return [dict(k) for k in self.api_keys]
+
+    def get_api_key(self, kid: str) -> dict | None:
+        with _LOCK:
+            for k in self.api_keys:
+                if k.get("id") == kid:
+                    return dict(k)
+            return None
+
+    def find_api_key_by_secret(self, token: str) -> dict | None:
+        if not token:
+            return None
+        with _LOCK:
+            matched = None
+            for k in self.api_keys:
+                secret = str(k.get("key") or "")
+                if secret and secrets.compare_digest(token, secret):
+                    matched = dict(k)
+            return matched
+
+    def add_api_key(self, name: str, key: str,
+                    allowed_accounts: list[str] | None = None,
+                    allowed_models: list[str] | None = None,
+                    enabled: bool = True, note: str = "") -> dict:
+        with _LOCK:
+            now = int(time.time())
+            item = {
+                "id": "key_" + uuid.uuid4().hex[:12],
+                "name": str(name or "").strip()[:80] or "未命名密钥",
+                "key": str(key).strip(),
+                "enabled": bool(enabled),
+                "allowed_accounts": list(dict.fromkeys(str(x).strip() for x in (allowed_accounts or []) if str(x).strip())),
+                "allowed_models": list(dict.fromkeys(str(x).strip() for x in (allowed_models or []) if str(x).strip())),
+                "note": str(note or "").strip()[:300],
+                "created_at": now,
+                "updated_at": now,
+                "last_used": None,
+                "use_count": 0,
+            }
+            self.api_keys.append(item)
+            _write(self._api_keys_file, self.api_keys)
+            return dict(item)
+
+    def update_api_key(self, kid: str, **kw) -> dict | None:
+        with _LOCK:
+            for k in self.api_keys:
+                if k.get("id") != kid:
+                    continue
+                if "name" in kw and kw["name"] is not None:
+                    k["name"] = str(kw["name"]).strip()[:80] or k.get("name", "未命名密钥")
+                if "key" in kw and kw["key"] is not None:
+                    k["key"] = str(kw["key"]).strip()
+                if "enabled" in kw and kw["enabled"] is not None:
+                    k["enabled"] = bool(kw["enabled"])
+                if "allowed_accounts" in kw and kw["allowed_accounts"] is not None:
+                    k["allowed_accounts"] = list(dict.fromkeys(
+                        str(x).strip() for x in kw["allowed_accounts"] if str(x).strip()
+                    ))
+                if "allowed_models" in kw and kw["allowed_models"] is not None:
+                    k["allowed_models"] = list(dict.fromkeys(
+                        str(x).strip() for x in kw["allowed_models"] if str(x).strip()
+                    ))
+                if "note" in kw and kw["note"] is not None:
+                    k["note"] = str(kw["note"]).strip()[:300]
+                k["updated_at"] = int(time.time())
+                _write(self._api_keys_file, self.api_keys)
+                return dict(k)
+            return None
+
+    def delete_api_key(self, kid: str) -> bool:
+        with _LOCK:
+            n = len(self.api_keys)
+            self.api_keys = [k for k in self.api_keys if k.get("id") != kid]
+            if len(self.api_keys) != n:
+                _write(self._api_keys_file, self.api_keys)
+                return True
+            return False
+
+    def touch_api_key(self, kid: str) -> None:
+        with _LOCK:
+            now = int(time.time())
+            now_mono = time.monotonic()
+            for k in self.api_keys:
+                if k.get("id") == kid:
+                    first = k.get("last_used") is None
+                    k["last_used"] = now
+                    k["use_count"] = int(k.get("use_count") or 0) + 1
+                    if first or (now_mono - self._last_apikey_disk_write) >= 5.0:
+                        _write(self._api_keys_file, self.api_keys)
+                        self._last_apikey_disk_write = now_mono
+                    return

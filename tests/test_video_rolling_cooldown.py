@@ -208,7 +208,8 @@ with tempfile.TemporaryDirectory() as home:
     # All 3 accounts are now cooling -> POST /v1/videos fast-fails with HTTP 503 ("无可用渠道")
     import asyncio
     try:
-        asyncio.run(app.create_video(app.VideoRequest(prompt="test video", model="muse-video-2.0"), _=None))
+        asyncio.run(app.create_video(app.VideoRequest(prompt="test video", model="muse-video-2.0"),
+                                     principal=app._master_principal()))
     except app.HTTPException as exc:
         assert exc.status_code == 503, exc.status_code
         assert "无可用渠道" in str(exc.detail) and "冷却中" in str(exc.detail), exc.detail

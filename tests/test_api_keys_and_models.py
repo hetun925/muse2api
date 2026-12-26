@@ -1,0 +1,185 @@
+"""Offline regression tests for rich /v1/models capabilities and multi-API-key scoping."""
+from __future__ import annotations
+
+import asyncio
+import json
+import os
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+
+HOME = tempfile.TemporaryDirectory()
+os.environ.update(
+    MUSE2API_HOME=HOME.name,
+    MUSE2API_PROFILE_ROOT=HOME.name,
+    MUSE2API_KEY="master-key-1234",
+    MUSE2API_AUTO_UPDATE="0",
+    MUSE2API_DOCKER="0",
+)
+
+import app  # noqa: E402
+from store import Store  # noqa: E402
+
+
+async def _req(method: str, path: str, headers: dict[str, str] | None = None,
+               body: bytes = b"") -> tuple[int, bytes]:
+    hdrs = [(k.lower().encode("latin-1"), v.encode("latin-1")) for k, v in (headers or {}).items()]
+    sent = False
+
+    async def receive():
+        nonlocal sent
+        if sent:
+            return {"type": "http.request", "body": b"", "more_body": False}
+        sent = True
+        return {"type": "http.request", "body": body, "more_body": False}
+
+    status = 0
+    chunks: list[bytes] = []
+
+    async def send(msg):
+        nonlocal status
+        if msg["type"] == "http.response.start":
+            status = msg["status"]
+        elif msg["type"] == "http.response.body":
+            chunks.append(msg.get("body", b""))
+
+    scope = {
+        "type": "http", "asgi": {"version": "3.0"}, "http_version": "1.1",
+        "method": method, "path": path, "raw_path": path.encode("ascii"),
+        "query_string": b"", "headers": hdrs,
+        "client": ("127.0.0.1", 1234), "server": ("127.0.0.1", 18610), "scheme": "http",
+    }
+    await app.app(scope, receive, send)
+    return status, b"".join(chunks)
+
+
+def _auth(key: str) -> dict[str, str]:
+    return {"Authorization": f"Bearer {key}", "Content-Type": "application/json"}
+
+
+class ApiKeysAndModelsTests(unittest.TestCase):
+    def setUp(self):
+        self.td = tempfile.TemporaryDirectory()
+        cfg = type("Cfg", (), {
+            "accounts_file": os.path.join(self.td.name, "accounts.json"),
+            "tasks_file": os.path.join(self.td.name, "tasks.json"),
+            "api_keys_file": os.path.join(self.td.name, "api_keys.json"),
+            "base_dir": self.td.name,
+            "data_dir": self.td.name,
+        })()
+        self.store = Store(cfg)
+        self.a1 = self.store.add_account({"hatch_sess": "s1", "hatch_vml": "v1"}, "acc-one")
+        self.a2 = self.store.add_account({"hatch_sess": "s2", "hatch_vml": "v2"}, "acc-two")
+        self.orig_store = app.store
+        self.orig_key = app.CFG.api_key
+        self.orig_base = app.CFG.base_dir
+        app.store = self.store
+        app.ACCOUNT_POOL.store = self.store
+        app.CFG.api_key = "master-key-1234"
+        app.CFG.base_dir = self.td.name
+
+    def tearDown(self):
+        app.store = self.orig_store
+        app.ACCOUNT_POOL.store = self.orig_store
+        app.CFG.api_key = self.orig_key
+        app.CFG.base_dir = self.orig_base
+        self.td.cleanup()
+
+    def test_models_return_rich_capabilities_and_single_lookup(self):
+        status, body = asyncio.run(_req("GET", "/v1/models", _auth("master-key-1234")))
+        self.assertEqual(status, 200)
+        data = json.loads(body)["data"]
+        ids = {m["id"] for m in data}
+        self.assertIn("muse-spark", ids)
+        self.assertIn("muse-image-2.0", ids)
+        self.assertIn("muse-video-2.0", ids)
+        vid = next(m for m in data if m["id"] == "muse-video-2.0")
+        self.assertEqual(vid["type"], "video")
+        self.assertIn("text_to_video", vid["capabilities"])
+        self.assertIn("/v1/videos", vid["endpoints"])
+        self.assertEqual(vid["min_duration"], 4)
+        self.assertEqual(vid["max_duration"], 30)
+
+        st2, body2 = asyncio.run(_req("GET", "/v1/models/muse-image-2.0", _auth("master-key-1234")))
+        self.assertEqual(st2, 200)
+        self.assertEqual(json.loads(body2)["type"], "image")
+
+        st3, _ = asyncio.run(_req("GET", "/v1/models/nonexistent-xyz", _auth("master-key-1234")))
+        self.assertEqual(st3, 404)
+
+    def test_subkey_crud_scoping_and_admin_block(self):
+        # Create custom scoped sub-key restricted to muse-image-2.0 and acc-two
+        payload = json.dumps({
+            "name": "Infinite Canvas",
+            "key": "canvas-custom-key-999",
+            "allowed_models": ["muse-image-2.0"],
+            "allowed_accounts": [self.a2["id"]],
+        }).encode()
+        st, body = asyncio.run(_req("POST", "/admin/apikeys", _auth("master-key-1234"), payload))
+        self.assertEqual(st, 200, body)
+        kid = json.loads(body)["api_key"]["id"]
+
+        # Duplicate secret rejected
+        st_dup, _ = asyncio.run(_req("POST", "/admin/apikeys", _auth("master-key-1234"), payload))
+        self.assertEqual(st_dup, 409)
+
+        # Sub-key blocked from /admin/*
+        st_adm, _ = asyncio.run(_req("GET", "/admin/status", _auth("canvas-custom-key-999")))
+        self.assertEqual(st_adm, 403)
+
+        # /v1/models filtered to allowed_models only
+        st_mod, body_mod = asyncio.run(_req("GET", "/v1/models", _auth("canvas-custom-key-999")))
+        self.assertEqual(st_mod, 200)
+        mod_ids = [m["id"] for m in json.loads(body_mod)["data"]]
+        self.assertEqual(mod_ids, ["muse-image-2.0"])
+
+        # Disallowed model rejected with 403 on chat/videos/messages
+        for ep, req_body in (
+            ("/v1/chat/completions", {"model": "muse-spark", "messages": [{"role": "user", "content": "hi"}]}),
+            ("/v1/videos", {"model": "muse-video", "prompt": "cat"}),
+            ("/v1/messages", {"model": "muse-spark", "messages": [{"role": "user", "content": "hi"}]}),
+        ):
+            st_x, _ = asyncio.run(_req("POST", ep, _auth("canvas-custom-key-999"), json.dumps(req_body).encode()))
+            self.assertEqual(st_x, 403, ep)
+
+        # Account restriction strictly picks a2 only
+        picked = self.store.pick_account(rotate=True, allowed_ids={self.a2["id"]})
+        self.assertIsNotNone(picked)
+        self.assertEqual(picked["id"], self.a2["id"])
+
+        # Disable sub-key -> 403
+        st_dis, _ = asyncio.run(_req(
+            "PATCH", f"/admin/apikeys/{kid}", _auth("master-key-1234"),
+            json.dumps({"enabled": False}).encode(),
+        ))
+        self.assertEqual(st_dis, 200)
+        st_blk, _ = asyncio.run(_req("GET", "/v1/models", _auth("canvas-custom-key-999")))
+        self.assertEqual(st_blk, 403)
+
+        # Delete sub-key -> 401
+        st_del, _ = asyncio.run(_req("DELETE", f"/admin/apikeys/{kid}", _auth("master-key-1234")))
+        self.assertEqual(st_del, 200)
+        st_gone, _ = asyncio.run(_req("GET", "/v1/models", _auth("canvas-custom-key-999")))
+        self.assertEqual(st_gone, 401)
+
+    def test_custom_master_key_endpoint(self):
+        with patch.object(app, "API_KEY_FROM_ENV", False):
+            st, body = asyncio.run(_req(
+                "PUT", "/admin/apikey", _auth("master-key-1234"),
+                json.dumps({"api_key": "my-custom-master-2026"}).encode(),
+            ))
+            self.assertEqual(st, 200, body)
+            self.assertEqual(app.CFG.api_key, "my-custom-master-2026")
+            st_old, _ = asyncio.run(_req("GET", "/v1/models", _auth("master-key-1234")))
+            self.assertEqual(st_old, 401)
+            st_new, _ = asyncio.run(_req("GET", "/v1/models", _auth("my-custom-master-2026")))
+            self.assertEqual(st_new, 200)
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

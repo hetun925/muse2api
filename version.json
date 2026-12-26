@@ -1,19 +1,19 @@
 {
-  "version": "1.6.24",
+  "version": "1.6.25",
   "updated_at": "2026-12-26",
   "repo": "https://github.com/hetun925/muse2api",
   "highlights": [
-    "1.6.24 第二轮全站体检与功能完善：接口测试页新增在线流式对话测试（支持 AbortController 中止、首字延迟 TTFT 与总耗时统计）；账号池新增搜索、状态筛选与一键解除全部视频冷却接口（POST /admin/accounts/clear-cooldowns）；系统设置页新增运行状态概览卡片（版本、运行时长、并发槽位、活跃任务与媒体磁盘占用）。",
-    "可靠性与安全加固：修复 One-Tap 续签期间被删除 Cookie 被旧快照复活与畸形 Max-Age 崩溃问题；wake_vm 校验头过滤临时鉴权 Cookie；extract_bytes / _download_fallback 接入任务 deadline 与 cancel 信号；CDP.pump() 加锁、http_json() 增加 raise_for_status()；存储定时清理跳过软链；admin_repo_push 的 .env 写入移至线程执行；前端统一 safeUrl() 校验且刷新媒体库不再误关当前播放弹窗。",
-    "扩展与工具改进：扩展密码框改为 type=password 并自动识别本地/局域网地址默认 http://；Windows 启动脚本支持系统环境变量优先覆盖 .env；mailtm_otp 验证码提取优先选择 6 位非年份数字；缩略图允许文件名含双点但仍拦截目录穿越。",
-    "1.6.23 延续：Anthropic /v1/messages 多模态图片输入与 timeout 支持、SOCKS5/SOCKS5h 更新代理、任务列表总数/截断提示、智能后台轮询及全站安全修复。",
-    "配套版本：浏览器扩展 1.0.4（含密码框与局域网协议优化）、油猴脚本 1.1.3，更新服务即可生效。"
+    "1.6.25 丰富模型能力元数据与多 API Key 权限管理：增强 GET /v1/models 并新增 GET /v1/models/{model_id}，返回模型名称、类型（chat/image/video）、能力标签、对应接口、支持画幅/时长与参考素材上限，便于无限画布等下游客户端自动识别。",
+    "自定义与多 API Key 体系：支持自定义管理员主密钥（PUT /admin/apikey），支持创建/编辑/启停/删除多个子 API Key（/admin/apikeys），每个子密钥均可独立限定「允许调用的模型」与「绑定使用的账号」，并在全部 /v1/* 接口与任务查询中强制校验权限；子密钥不可访问 /admin/* 管理接口。",
+    "管理台界面升级：系统设置页新增「自定义」主密钥按钮与「多 API Key 与权限管理」卡片及弹窗编辑器，支持可视化勾选模型与账号、查看调用次数与一键复制密钥。",
+    "1.6.24 延续：在线流式对话测试（TTFT/Stop）、账号池搜索/筛选/批量解除冷却、运行状态概览与两轮全站体检修复。",
+    "配套版本：浏览器扩展 1.0.4、油猴脚本 1.1.3，更新服务即可生效。"
   ],
   "highlights_en": [
-    "1.6.24 round-2 audit & new features: adds an interactive streaming chat test in Playground (with Stop/AbortController, TTFT and total duration metrics); adds account pool search, status filter and batch clear-all-cooldowns (POST /admin/accounts/clear-cooldowns); adds a live runtime overview card in Settings (version, uptime, concurrency slots, active tasks and media disk usage).",
-    "Reliability & security hardening: prevents One-Tap renewal from resurrecting deleted cookies and handles malformed Max-Age headers; filters ephemeral auth cookies in wake_vm verify headers; threads task deadline and cancel events into extract_bytes and _download_fallback; locks CDP.pump() and calls raise_for_status() in http_json(); skips symlinks during media cleanup; offloads .env persistence in admin_repo_push; shares safeUrl() across media/playground and avoids closing the active video preview during media refreshes.",
-    "Extension & tools: switches popup API key input to password and defaults local/LAN hosts to http://; honors OS environment variables over .env in the Windows launcher; prefers non-year 6-digit OTP codes in mailtm_otp; allows benign double-dot filenames in thumbnails while blocking path traversal.",
-    "Carries forward 1.6.23: Anthropic /v1/messages image vision & timeout support, SOCKS5/SOCKS5h updater proxy, tasks total/truncated indicator, smart admin polling and security fixes.",
-    "Extension stays at 1.0.4 (with password input & LAN http:// default) and userscript at 1.1.3."
+    "1.6.25 rich model capability metadata & multi-API-key scoping: enhances GET /v1/models and adds GET /v1/models/{model_id} returning display names, types (chat/image/video), capabilities, endpoints, aspect ratios, duration limits and reference-media limits for Infinite Canvas and OpenAI-compatible clients.",
+    "Custom & multi-API-key management: supports customizing the master API key (PUT /admin/apikey) and creating/editing/toggling/deleting multiple sub-keys (/admin/apikeys), each scoped to selected models and accounts enforced across all /v1/* routes and task queries; sub-keys are blocked from /admin/* routes (403).",
+    "Admin UI upgrade: Settings adds a custom master key button plus a Multi-API Keys & Permissions table and modal editor with visual model/account checkboxes, call counts and copy controls.",
+    "Carries forward 1.6.24: streaming chat playground (TTFT/Stop), account pool search/filter/batch clear cooldowns, live runtime overview and round-2 audit fixes.",
+    "Extension stays at 1.0.4 and userscript at 1.1.3; update the service image only."
   ]
 }

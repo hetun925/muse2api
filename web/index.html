@@ -195,6 +195,28 @@
   </form>
 </dialog>
 
+<dialog id="apiKeyDialog" class="proxy-dialog" aria-labelledby="apiKeyDialogTitle">
+  <form id="apiKeyForm">
+    <h2 id="apiKeyDialogTitle">新建 API Key</h2>
+    <input type="hidden" id="akId">
+    <label for="akName">密钥名称（必填）</label>
+    <input id="akName" type="text" placeholder="例如：无限画布专用" required maxlength="80" autocomplete="off">
+    <label for="akSecret">自定义密钥值（留空则自动生成 m2a_...，至少 8 位）</label>
+    <input id="akSecret" type="text" placeholder="留空自动生成，或填写自定义密钥" autocomplete="off" spellcheck="false">
+    <label>允许调用的模型（不勾选 = 全部模型）</label>
+    <div id="akModelsBox" style="display:flex;flex-wrap:wrap;gap:8px;margin:6px 0 10px"></div>
+    <label>绑定可用账号（不勾选 = 全部账号）</label>
+    <div id="akAccountsBox" style="display:flex;flex-wrap:wrap;gap:8px;margin:6px 0 10px;max-height:140px;overflow-y:auto"></div>
+    <label for="akNote">备注（可选）</label>
+    <input id="akNote" type="text" placeholder="用途说明" maxlength="300" autocomplete="off">
+    <div id="akError" role="alert" style="color:var(--bad);font-size:12px;margin-top:6px"></div>
+    <div class="proxy-actions">
+      <button type="button" class="ghost" onclick="$('apiKeyDialog').close()">取消</button>
+      <button type="submit" id="akSaveBtn">保存</button>
+    </div>
+  </form>
+</dialog>
+
 <!-- @script js/i18n.js -->
 <!-- @script js/core.js -->
 <!-- @script js/pool.js -->

@@ -1503,6 +1503,7 @@ t = requests.post(<span class="s">"BASE/v1/videos"</span>, json={<span class="s"
               <input type="text" id="inKey" readonly>
               <button class="ghost mini" onclick="toggleKey()" id="keyEye">显示</button>
               <button class="ghost mini" onclick="copyKey()">复制</button>
+              <button class="ghost mini" onclick="setCustomMasterKey()">自定义</button>
               <button class="danger mini" onclick="rotateKey()">重新生成</button>
             </div>
           </div>
@@ -1546,6 +1547,27 @@ t = requests.post(<span class="s">"BASE/v1/videos"</span>, json={<span class="s"
           <div style="padding:10px 12px;border:1px solid var(--line);border-radius:9px;background:var(--bg2)"><div style="font-size:11px;color:var(--muted)">活跃任务</div><div id="rtActiveTasks" class="mono" style="font-size:15px;font-weight:600;margin-top:2px">—</div></div>
           <div style="padding:10px 12px;border:1px solid var(--line);border-radius:9px;background:var(--bg2)"><div style="font-size:11px;color:var(--muted)">媒体占用</div><div id="rtMediaBytes" class="mono" style="font-size:15px;font-weight:600;margin-top:2px">—</div></div>
         </div>
+      </div>
+
+      <div class="card" id="multiApiKeyPanel" style="grid-column:1 / -1">
+        <div class="card-bar">
+          <div class="card-bar-left">
+            <h3 style="margin:0">
+              <svg class="h-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 2l-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0 3 3L22 7l-3-3m-3.5 3.5L19 4"/></svg>
+              多 API Key 与权限管理 <span class="tag" id="apiKeyCount">0</span>
+            </h3>
+          </div>
+          <div class="card-bar-right">
+            <button class="secondary" onclick="openApiKeyDialog()" style="font-size:12px;padding:6px 14px">+ 新建 API Key</button>
+          </div>
+        </div>
+        <div class="hint">可为无限画布或不同下游应用创建多个自定义密钥，并精细限定每个密钥仅能调用指定<b>模型</b>与指定<b>账号</b>（不勾选表示不限制）。子密钥仅可用于 <code>/v1/*</code> 接口，不能访问管理台。</div>
+        <div class="tblwrap"><table>
+          <thead><tr>
+            <th>名称</th><th>密钥</th><th>允许模型</th><th>绑定账号</th><th>调用次数</th><th>启用</th><th>操作</th>
+          </tr></thead>
+          <tbody id="apiKeyBody"><tr><td colspan="7" class="empty">加载中…</td></tr></tbody>
+        </table></div>
       </div>
     </div>
   </section>
@@ -1593,6 +1615,28 @@ t = requests.post(<span class="s">"BASE/v1/videos"</span>, json={<span class="s"
       <button type="button" class="danger" id="proxyRemove">移除代理</button>
       <button type="button" class="ghost" onclick="$('proxyDialog').close()">取消</button>
       <button type="submit" id="proxySave">保存</button>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="apiKeyDialog" class="proxy-dialog" aria-labelledby="apiKeyDialogTitle">
+  <form id="apiKeyForm">
+    <h2 id="apiKeyDialogTitle">新建 API Key</h2>
+    <input type="hidden" id="akId">
+    <label for="akName">密钥名称（必填）</label>
+    <input id="akName" type="text" placeholder="例如：无限画布专用" required maxlength="80" autocomplete="off">
+    <label for="akSecret">自定义密钥值（留空则自动生成 m2a_...，至少 8 位）</label>
+    <input id="akSecret" type="text" placeholder="留空自动生成，或填写自定义密钥" autocomplete="off" spellcheck="false">
+    <label>允许调用的模型（不勾选 = 全部模型）</label>
+    <div id="akModelsBox" style="display:flex;flex-wrap:wrap;gap:8px;margin:6px 0 10px"></div>
+    <label>绑定可用账号（不勾选 = 全部账号）</label>
+    <div id="akAccountsBox" style="display:flex;flex-wrap:wrap;gap:8px;margin:6px 0 10px;max-height:140px;overflow-y:auto"></div>
+    <label for="akNote">备注（可选）</label>
+    <input id="akNote" type="text" placeholder="用途说明" maxlength="300" autocomplete="off">
+    <div id="akError" role="alert" style="color:var(--bad);font-size:12px;margin-top:6px"></div>
+    <div class="proxy-actions">
+      <button type="button" class="ghost" onclick="$('apiKeyDialog').close()">取消</button>
+      <button type="submit" id="akSaveBtn">保存</button>
     </div>
   </form>
 </dialog>
@@ -1776,6 +1820,17 @@ const I18N_EN = {
   "对话内容": "Prompt",
   "开始对话": "Send",
   "停止": "Stop",
+  "自定义": "Customize",
+  "多 API Key 与权限管理": "Multi-API Keys & Permissions",
+  "+ 新建 API Key": "+ New API Key",
+  "新建 API Key": "New API Key",
+  "编辑 API Key": "Edit API Key",
+  "允许模型": "Allowed models",
+  "绑定账号": "Allowed accounts",
+  "调用次数": "Calls",
+  "全部模型": "All models",
+  "全部账号": "All accounts",
+  "编辑": "Edit",
   "⚡ 一键保活所有账号": "⚡ Keep all accounts alive now",
   "标签": "Label",
   "账号 ID": "Account ID",
@@ -2492,6 +2547,7 @@ document.querySelectorAll('nav.tabs button').forEach(b => {
     $('tab-' + b.dataset.t).classList.add('active');
     if (b.dataset.t === 'tasks') loadTasks();
     if (b.dataset.t === 'media') loadMedia();
+    if (b.dataset.t === 'settings') loadApiKeys();
     if (b.dataset.t === 'cookie') $('cmdText').textContent = buildCmd($('inBase').value);
   };
 });
@@ -2593,6 +2649,189 @@ async function rotateKey(){
     $('cmdText').textContent = buildCmd($('inBase').value);
     toast(saved ? '已生成新 Key 并立即生效，本页已自动更新' : '已生成新 Key 并立即生效（浏览器本地存储不可用，请手动复制保存）', saved ? 'ok' : 'warn');
   }catch(e){ toast('生成失败：' + e.message, 'bad'); }
+}
+
+async function setCustomMasterKey(){
+  const raw = prompt('输入新的管理员主 API Key（至少 8 位可见 ASCII 字符，不含空格）：', '');
+  if (raw === null) return;
+  const val = raw.trim();
+  if (val.length < 8) return toast('自定义 API Key 长度至少 8 位', 'warn');
+  try{
+    const d = await api('/admin/apikey', {method:'PUT', body: JSON.stringify({api_key: val})});
+    realKey = d.api_key;
+    ++keyAttempt;
+    KEY = d.api_key;
+    _lsSet(KEY_STORE, KEY);
+    $('key').value = KEY;
+    keyShown = true; renderKey();
+    fillExtFields($('inBase').value);
+    $('cmdText').textContent = buildCmd($('inBase').value);
+    toast('主 API Key 已更新并立即生效', 'ok');
+  }catch(e){ toast('设置失败：' + e.message, 'bad'); }
+}
+
+/* ================= 多 API Key 与权限管理 ================= */
+let _apiKeys = [];
+let _apiKeyModels = [];
+
+async function loadApiKeys(){
+  const body = $('apiKeyBody');
+  if (!body) return;
+  try{
+    const d = await api('/admin/apikeys');
+    _apiKeys = d.api_keys || [];
+    _apiKeyModels = d.models || [];
+    if ($('apiKeyCount')) $('apiKeyCount').textContent = _apiKeys.length;
+    renderApiKeys();
+  }catch(e){
+    body.innerHTML = `<tr><td colspan="7" class="empty">加载失败：${esc(e.message)}</td></tr>`;
+  }
+}
+
+function renderApiKeys(){
+  const body = $('apiKeyBody');
+  if (!body) return;
+  if (!_apiKeys.length){
+    body.innerHTML = '<tr><td colspan="7" class="empty">还没有子 API Key。点击右上角「+ 新建 API Key」创建并分配模型/账号权限。</td></tr>';
+    return;
+  }
+  const accList = (typeof accounts !== 'undefined' && Array.isArray(accounts)) ? accounts : [];
+  body.innerHTML = _apiKeys.map(k => {
+    const safeId = esc(encodeURIComponent(String(k.id)));
+    const modelsTxt = (k.allowed_models && k.allowed_models.length)
+      ? k.allowed_models.map(m => `<span class="badge info" style="margin:1px">${esc(m)}</span>`).join(' ')
+      : '<span class="badge mute">全部模型</span>';
+    const accsTxt = (k.allowed_accounts && k.allowed_accounts.length)
+      ? k.allowed_accounts.map(aid => {
+          const hit = accList.find(a => a.id === aid);
+          return `<span class="badge ok" style="margin:1px">${esc(hit ? hit.label : aid)}</span>`;
+        }).join(' ')
+      : '<span class="badge mute">全部账号</span>';
+    return `<tr>
+      <td><b>${esc(k.name)}</b>${k.note ? `<div style="font-size:11px;color:var(--muted)">${esc(k.note)}</div>` : ''}</td>
+      <td class="mono">${esc(k.masked_key || '')} <button type="button" class="ghost mini" data-ak-act="copy" data-ak-id="${safeId}">复制</button></td>
+      <td>${modelsTxt}</td>
+      <td>${accsTxt}</td>
+      <td class="mono">${k.use_count || 0}${k.last_used ? `<br><small>${ago(k.last_used)}</small>` : ''}</td>
+      <td><label class="switch"><input type="checkbox" data-ak-toggle="${safeId}" ${k.enabled ? 'checked' : ''}><span class="slider"></span></label></td>
+      <td>
+        <button type="button" class="ghost mini" data-ak-act="edit" data-ak-id="${safeId}">编辑</button>
+        <button type="button" class="danger mini" data-ak-act="del" data-ak-id="${safeId}">删除</button>
+      </td>
+    </tr>`;
+  }).join('');
+}
+
+$('apiKeyBody')?.addEventListener('click', (e) => {
+  const btn = e.target.closest('button[data-ak-act]');
+  if (!btn) return;
+  const kid = decodeURIComponent(btn.dataset.akId || '');
+  const act = btn.dataset.akAct;
+  if (act === 'copy') {
+    const hit = _apiKeys.find(x => x.id === kid);
+    if (hit) copyText(hit.key);
+  } else if (act === 'edit') {
+    openApiKeyDialog(kid);
+  } else if (act === 'del') {
+    deleteApiKey(kid);
+  }
+});
+
+$('apiKeyBody')?.addEventListener('change', (e) => {
+  const cb = e.target.closest('input[data-ak-toggle]');
+  if (!cb) return;
+  const kid = decodeURIComponent(cb.dataset.akToggle || '');
+  toggleApiKey(kid, cb.checked);
+});
+
+function openApiKeyDialog(kid){
+  const dlg = $('apiKeyDialog');
+  if (!dlg) return;
+  const item = kid ? _apiKeys.find(x => x.id === kid) : null;
+  $('apiKeyDialogTitle').textContent = item ? '编辑 API Key' : '新建 API Key';
+  $('akId').value = item ? item.id : '';
+  $('akName').value = item ? (item.name || '') : '';
+  $('akSecret').value = '';
+  $('akSecret').placeholder = item ? '留空保持原密钥不变，或输入新密钥' : '留空自动生成，或填写自定义密钥';
+  $('akNote').value = item ? (item.note || '') : '';
+  $('akError').textContent = '';
+
+  const selModels = new Set((item && item.allowed_models) || []);
+  const mBox = $('akModelsBox');
+  const models = _apiKeyModels.length ? _apiKeyModels : [
+    {id:'muse-spark', name:'Muse Spark'},
+    {id:'muse-image', name:'Muse Image'},
+    {id:'muse-image-2.0', name:'Muse Image 2.0'},
+    {id:'muse-video', name:'Muse Video'},
+    {id:'muse-video-2.0', name:'Muse Video 2.0'},
+  ];
+  mBox.innerHTML = models.map(m =>
+    `<label style="display:inline-flex;align-items:center;gap:5px;padding:4px 8px;border:1px solid var(--line);border-radius:7px;font-size:12px;cursor:pointer">` +
+    `<input type="checkbox" name="akModel" value="${esc(m.id)}" ${selModels.has(m.id) ? 'checked' : ''}>` +
+    `<span>${esc(m.id)}</span></label>`
+  ).join('');
+
+  const selAccs = new Set((item && item.allowed_accounts) || []);
+  const aBox = $('akAccountsBox');
+  const accList = (typeof accounts !== 'undefined' && Array.isArray(accounts)) ? accounts : [];
+  aBox.innerHTML = accList.length
+    ? accList.map(a =>
+        `<label style="display:inline-flex;align-items:center;gap:5px;padding:4px 8px;border:1px solid var(--line);border-radius:7px;font-size:12px;cursor:pointer">` +
+        `<input type="checkbox" name="akAcc" value="${esc(a.id)}" ${selAccs.has(a.id) ? 'checked' : ''}>` +
+        `<span>${esc(a.label)} <small style="color:var(--muted)">(${esc(a.id)})</small></span></label>`
+      ).join('')
+    : '<span style="color:var(--muted);font-size:12px">暂无账号，请先在账号池导入。</span>';
+
+  if (!dlg.open) dlg.showModal();
+}
+
+$('apiKeyForm')?.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const kid = $('akId').value.trim();
+  const payload = {
+    name: $('akName').value.trim(),
+    allowed_models: Array.from(document.querySelectorAll('#akModelsBox input[name="akModel"]:checked')).map(x => x.value),
+    allowed_accounts: Array.from(document.querySelectorAll('#akAccountsBox input[name="akAcc"]:checked')).map(x => x.value),
+    note: $('akNote').value.trim(),
+  };
+  const secretVal = $('akSecret').value.trim();
+  if (secretVal) payload.key = secretVal;
+  const saveBtn = $('akSaveBtn');
+  if (saveBtn) saveBtn.disabled = true;
+  $('akError').textContent = '';
+  try{
+    if (kid) {
+      await api('/admin/apikeys/' + encodeURIComponent(kid), {method:'PATCH', body: JSON.stringify(payload)});
+      toast('API Key 已更新', 'ok');
+    } else {
+      await api('/admin/apikeys', {method:'POST', body: JSON.stringify(payload)});
+      toast('API Key 已创建', 'ok');
+    }
+    $('apiKeyDialog').close();
+    loadApiKeys();
+  }catch(err){
+    $('akError').textContent = err.message;
+  }finally{
+    if (saveBtn) saveBtn.disabled = false;
+  }
+});
+
+async function toggleApiKey(kid, enabled){
+  try{
+    await api('/admin/apikeys/' + encodeURIComponent(kid), {method:'PATCH', body: JSON.stringify({enabled})});
+    toast(enabled ? '已启用该 API Key' : '已禁用该 API Key', 'ok');
+    loadApiKeys();
+  }catch(e){ toast('操作失败：' + e.message, 'bad'); loadApiKeys(); }
+}
+
+async function deleteApiKey(kid){
+  const hit = _apiKeys.find(x => x.id === kid);
+  if (!confirm(`确定删除 API Key「${hit ? hit.name : kid}」？删除后使用该密钥的下游将立即失效。`)) return;
+  try{
+    await api('/admin/apikeys/' + encodeURIComponent(kid), {method:'DELETE'});
+    toast('已删除 API Key', 'ok');
+    loadApiKeys();
+  }catch(e){ toast('删除失败：' + e.message, 'bad'); }
 }
 
 /* ================= 额度显示 ================= */
@@ -3892,7 +4131,7 @@ async function loadStatus(){
   }
 }
 
-function refreshAll(){ loadStatus(); loadPool(); loadApikey(); loadRepoStatus(false); }
+function refreshAll(){ loadStatus(); loadPool(); loadApikey(); if (typeof loadApiKeys === 'function') loadApiKeys(); loadRepoStatus(false); }
 
 refreshAll();
 setInterval(() => {
