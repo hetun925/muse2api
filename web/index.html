@@ -207,6 +207,11 @@
     <div id="akModelsBox" style="display:flex;flex-wrap:wrap;gap:8px;margin:6px 0 10px"></div>
     <label>绑定可用账号（不勾选 = 全部账号）</label>
     <div id="akAccountsBox" style="display:flex;flex-wrap:wrap;gap:8px;margin:6px 0 10px;max-height:140px;overflow-y:auto"></div>
+    <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-bottom:8px">
+      <div><label for="akRpm">RPM 限流（0=不限）</label><input id="akRpm" type="number" min="0" max="100000" value="0"></div>
+      <div><label for="akDaily">每日限额（0=不限）</label><input id="akDaily" type="number" min="0" max="10000000" value="0"></div>
+      <div><label for="akExpires">过期日期（留空永久）</label><input id="akExpires" type="date"></div>
+    </div>
     <label for="akNote">备注（可选）</label>
     <input id="akNote" type="text" placeholder="用途说明" maxlength="300" autocomplete="off">
     <div id="akError" role="alert" style="color:var(--bad);font-size:12px;margin-top:6px"></div>

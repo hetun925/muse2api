@@ -180,6 +180,56 @@ class ApiKeysAndModelsTests(unittest.TestCase):
             st_new, _ = asyncio.run(_req("GET", "/v1/models", _auth("my-custom-master-2026")))
             self.assertEqual(st_new, 200)
 
+    def test_subkey_rpm_daily_and_expiry_limits(self):
+        # 1. Expired key -> 403
+        st, body = asyncio.run(_req("POST", "/admin/apikeys", _auth("master-key-1234"), json.dumps({
+            "name": "Expired", "key": "expired-key-12345", "expires_at": 1000,
+        }).encode()))
+        self.assertEqual(st, 200, body)
+        st_exp, _ = asyncio.run(_req("GET", "/v1/models", _auth("expired-key-12345")))
+        self.assertEqual(st_exp, 403)
+
+        # 2. RPM limit = 2 -> 3rd call returns 429
+        st, body = asyncio.run(_req("POST", "/admin/apikeys", _auth("master-key-1234"), json.dumps({
+            "name": "RPM", "key": "rpm-limited-key-123", "rpm_limit": 2,
+        }).encode()))
+        self.assertEqual(st, 200, body)
+        self.assertEqual(asyncio.run(_req("GET", "/v1/models", _auth("rpm-limited-key-123")))[0], 200)
+        self.assertEqual(asyncio.run(_req("GET", "/v1/models", _auth("rpm-limited-key-123")))[0], 200)
+        self.assertEqual(asyncio.run(_req("GET", "/v1/models", _auth("rpm-limited-key-123")))[0], 429)
+
+        # 3. Daily limit = 1 -> 2nd call returns 429
+        st, body = asyncio.run(_req("POST", "/admin/apikeys", _auth("master-key-1234"), json.dumps({
+            "name": "Daily", "key": "daily-limited-1234", "daily_limit": 1,
+        }).encode()))
+        self.assertEqual(st, 200, body)
+        self.assertEqual(asyncio.run(_req("GET", "/v1/models", _auth("daily-limited-1234")))[0], 200)
+        self.assertEqual(asyncio.run(_req("GET", "/v1/models", _auth("daily-limited-1234")))[0], 429)
+
+    def test_idempotency_key_isolated_per_api_key(self):
+        with patch.object(app.threading, "Thread") as mock_thread:
+            req_obj = app.ImageRequest(prompt="hello")
+            r1 = app._queue_image(req_obj, "hello", [], idempotency_key="shared-idem", api_key_id="key_a")
+            r2 = app._queue_image(req_obj, "hello", [], idempotency_key="shared-idem", api_key_id="key_b")
+            self.assertEqual(mock_thread.call_count, 2)
+        id1 = json.loads(r1.body)["id"]
+        id2 = json.loads(r2.body)["id"]
+        self.assertNotEqual(id1, id2)
+
+    def test_task_auto_pruning_preserves_active_tasks(self):
+        self.store.cfg.max_tasks = 2
+        t1 = self.store.create_task("image", "old-done")
+        self.store.update_task(t1["id"], status="completed")
+        self.store.tasks[t1["id"]]["created_at"] = 100
+        t2 = self.store.create_task("image", "active-job")
+        self.store.update_task(t2["id"], status="processing")
+        self.store.tasks[t2["id"]]["created_at"] = 200
+        t3 = self.store.create_task("image", "new-job")
+        self.assertNotIn(t1["id"], self.store.tasks)
+        self.assertIn(t2["id"], self.store.tasks)
+        self.assertIn(t3["id"], self.store.tasks)
+        self.assertEqual(self.store.active_task_count(), 2)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

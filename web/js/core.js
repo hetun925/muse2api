@@ -350,14 +350,25 @@ function renderApiKeys(){
           return `<span class="badge ok" style="margin:1px">${esc(hit ? hit.label : aid)}</span>`;
         }).join(' ')
       : '<span class="badge mute">全部账号</span>';
+    const limits = [];
+    if (k.rpm_limit > 0) limits.push(`${k.rpm_limit} RPM`);
+    if (k.daily_limit > 0) limits.push(`今日 ${k.daily_count || 0}/${k.daily_limit}`);
+    if (k.expires_at) {
+      const expDay = new Date(k.expires_at * 1000).toISOString().slice(0, 10);
+      limits.push(k.expired ? `已过期 ${expDay}` : `至 ${expDay}`);
+    }
+    const limitsHtml = limits.length
+      ? `<div style="font-size:11px;margin-top:2px;color:${k.expired ? 'var(--bad)' : 'var(--muted)'}">${esc(limits.join(' · '))}</div>`
+      : '';
     return `<tr>
-      <td><b>${esc(k.name)}</b>${k.note ? `<div style="font-size:11px;color:var(--muted)">${esc(k.note)}</div>` : ''}</td>
-      <td class="mono">${esc(k.masked_key || '')} <button type="button" class="ghost mini" data-ak-act="copy" data-ak-id="${safeId}">复制</button></td>
+      <td><b>${esc(k.name)}</b>${k.note ? `<div style="font-size:11px;color:var(--muted)">${esc(k.note)}</div>` : ''}${limitsHtml}</td>
+      <td class="mono">${esc(k.masked_key || '')} <button type="button" class="ghost mini" data-ak-act="copy" data-ak-id="${safeId}">复制</button> <button type="button" class="ghost mini" data-ak-act="copycfg" data-ak-id="${safeId}">配置</button></td>
       <td>${modelsTxt}</td>
       <td>${accsTxt}</td>
       <td class="mono">${k.use_count || 0}${k.last_used ? `<br><small>${ago(k.last_used)}</small>` : ''}</td>
       <td><label class="switch"><input type="checkbox" data-ak-toggle="${safeId}" ${k.enabled ? 'checked' : ''}><span class="slider"></span></label></td>
       <td>
+        <button type="button" class="ghost mini" data-ak-act="test" data-ak-id="${safeId}">测试</button>
         <button type="button" class="ghost mini" data-ak-act="edit" data-ak-id="${safeId}">编辑</button>
         <button type="button" class="danger mini" data-ak-act="del" data-ak-id="${safeId}">删除</button>
       </td>
@@ -373,6 +384,14 @@ $('apiKeyBody')?.addEventListener('click', (e) => {
   if (act === 'copy') {
     const hit = _apiKeys.find(x => x.id === kid);
     if (hit) copyText(hit.key);
+  } else if (act === 'copycfg') {
+    const hit = _apiKeys.find(x => x.id === kid);
+    if (hit) {
+      const base = ($('inBase')?.value || (location.origin + '/v1')).replace(/\/+$/, '');
+      copyText(`BASE_URL: ${base}\nAPI_KEY: ${hit.key}`);
+    }
+  } else if (act === 'test') {
+    testApiKey(kid);
   } else if (act === 'edit') {
     openApiKeyDialog(kid);
   } else if (act === 'del') {
@@ -397,6 +416,13 @@ function openApiKeyDialog(kid){
   $('akSecret').value = '';
   $('akSecret').placeholder = item ? '留空保持原密钥不变，或输入新密钥' : '留空自动生成，或填写自定义密钥';
   $('akNote').value = item ? (item.note || '') : '';
+  if ($('akRpm')) $('akRpm').value = item ? String(item.rpm_limit || 0) : '0';
+  if ($('akDaily')) $('akDaily').value = item ? String(item.daily_limit || 0) : '0';
+  if ($('akExpires')) {
+    $('akExpires').value = (item && item.expires_at)
+      ? new Date(item.expires_at * 1000).toISOString().slice(0, 10)
+      : '';
+  }
   $('akError').textContent = '';
 
   const selModels = new Set((item && item.allowed_models) || []);
@@ -417,12 +443,22 @@ function openApiKeyDialog(kid){
   const selAccs = new Set((item && item.allowed_accounts) || []);
   const aBox = $('akAccountsBox');
   const accList = (typeof accounts !== 'undefined' && Array.isArray(accounts)) ? accounts : [];
-  aBox.innerHTML = accList.length
-    ? accList.map(a =>
-        `<label style="display:inline-flex;align-items:center;gap:5px;padding:4px 8px;border:1px solid var(--line);border-radius:7px;font-size:12px;cursor:pointer">` +
-        `<input type="checkbox" name="akAcc" value="${esc(a.id)}" ${selAccs.has(a.id) ? 'checked' : ''}>` +
-        `<span>${esc(a.label)} <small style="color:var(--muted)">(${esc(a.id)})</small></span></label>`
-      ).join('')
+  const existingIds = new Set(accList.map(a => a.id));
+  const missingBound = Array.from(selAccs).filter(aid => !existingIds.has(aid));
+  const boxes = accList.map(a =>
+    `<label style="display:inline-flex;align-items:center;gap:5px;padding:4px 8px;border:1px solid var(--line);border-radius:7px;font-size:12px;cursor:pointer">` +
+    `<input type="checkbox" name="akAcc" value="${esc(a.id)}" ${selAccs.has(a.id) ? 'checked' : ''}>` +
+    `<span>${esc(a.label)} <small style="color:var(--muted)">(${esc(a.id)})</small></span></label>`
+  );
+  for (const deadId of missingBound) {
+    boxes.push(
+      `<label style="display:inline-flex;align-items:center;gap:5px;padding:4px 8px;border:1px solid var(--bad);border-radius:7px;font-size:12px;cursor:pointer">` +
+      `<input type="checkbox" name="akAcc" value="${esc(deadId)}" checked>` +
+      `<span style="color:var(--bad)">已删除账号 (${esc(deadId)})</span></label>`
+    );
+  }
+  aBox.innerHTML = boxes.length
+    ? boxes.join('')
     : '<span style="color:var(--muted);font-size:12px">暂无账号，请先在账号池导入。</span>';
 
   if (!dlg.open) dlg.showModal();
@@ -435,6 +471,9 @@ $('apiKeyForm')?.addEventListener('submit', async (e) => {
     name: $('akName').value.trim(),
     allowed_models: Array.from(document.querySelectorAll('#akModelsBox input[name="akModel"]:checked')).map(x => x.value),
     allowed_accounts: Array.from(document.querySelectorAll('#akAccountsBox input[name="akAcc"]:checked')).map(x => x.value),
+    rpm_limit: Number($('akRpm')?.value || 0) || 0,
+    daily_limit: Number($('akDaily')?.value || 0) || 0,
+    expires_at: ($('akExpires')?.value || '').trim() || null,
     note: $('akNote').value.trim(),
   };
   const secretVal = $('akSecret').value.trim();
@@ -465,6 +504,26 @@ async function toggleApiKey(kid, enabled){
     toast(enabled ? '已启用该 API Key' : '已禁用该 API Key', 'ok');
     loadApiKeys();
   }catch(e){ toast('操作失败：' + e.message, 'bad'); loadApiKeys(); }
+}
+
+async function testApiKey(kid){
+  const hit = _apiKeys.find(x => x.id === kid);
+  if (!hit) return;
+  try{
+    const res = await fetch('/v1/models', {headers: {'Authorization': 'Bearer ' + hit.key}});
+    const txt = await res.text();
+    let data = {};
+    try { data = JSON.parse(txt); } catch(_) {}
+    if (!res.ok) {
+      const msg = data?.error?.message || data?.detail || `HTTP ${res.status}`;
+      return toast(`✗ ${hit.name} 测试失败：${msg}`, 'bad');
+    }
+    const ids = (data.data || []).map(m => m.id).join(', ') || '无可用模型';
+    toast(`✓ ${hit.name} 可用（${(data.data || []).length} 个模型）：${ids}`, 'ok');
+    loadApiKeys();
+  }catch(e){
+    toast(`✗ 测试失败：${e.message}`, 'bad');
+  }
 }
 
 async function deleteApiKey(kid){

@@ -135,9 +135,9 @@ CFG.ensure_dirs()
 def _runtime_app_version() -> str:
     try:
         with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "version.json"), encoding="utf-8") as handle:
-            return str(json.load(handle).get("version") or "1.6.25")
+            return str(json.load(handle).get("version") or "1.6.26")
     except Exception:
-        return "1.6.25"
+        return "1.6.26"
 
 
 _SERVER_STARTED_AT = time.time()
@@ -574,9 +574,32 @@ def auth(authorization: str | None = Header(default=None),
     raise HTTPException(401, "API key 无效或缺失 (需提供 x-api-key 或 Authorization: Bearer)")
 
 
+_API_KEY_RPM_LOCK = threading.Lock()
+_API_KEY_RPM_BUCKETS: dict[str, list[float]] = {}
+
+
+def _check_apikey_rpm(kid: str, rpm_limit: int) -> None:
+    if rpm_limit <= 0:
+        return
+    now_m = time.monotonic()
+    cutoff = now_m - 60.0
+    with _API_KEY_RPM_LOCK:
+        hits = [t for t in _API_KEY_RPM_BUCKETS.get(kid, ()) if t > cutoff]
+        if len(hits) >= rpm_limit:
+            retry_after = max(1, int(60.0 - (now_m - hits[0])))
+            _API_KEY_RPM_BUCKETS[kid] = hits
+            raise HTTPException(
+                429,
+                f"当前 API Key 请求过于频繁，已达每分钟上限 ({rpm_limit} RPM)",
+                headers={"Retry-After": str(retry_after)},
+            )
+        hits.append(now_m)
+        _API_KEY_RPM_BUCKETS[kid] = hits
+
+
 def api_auth(authorization: str | None = Header(default=None),
              x_api_key: str | None = Header(default=None, alias="x-api-key")) -> dict:
-    """业务接口鉴权（用于 /v1/*）：支持主密钥与自定义子密钥（带账号/模型权限）。"""
+    """业务接口鉴权（用于 /v1/*）：支持主密钥与自定义子密钥（带账号/模型/限流/配额/过期控制）。"""
     token = _extract_token(authorization, x_api_key)
     if not CFG.api_key and not token:
         return _master_principal()
@@ -587,7 +610,14 @@ def api_auth(authorization: str | None = Header(default=None),
         if sub is not None:
             if not sub.get("enabled", True):
                 raise HTTPException(403, "该 API Key 已被禁用")
-            store.touch_api_key(sub["id"])
+            exp_ts = sub.get("expires_at")
+            if exp_ts and int(time.time()) >= int(exp_ts):
+                raise HTTPException(403, "该 API Key 已过期")
+            rpm_limit = int(sub.get("rpm_limit") or 0)
+            _check_apikey_rpm(sub["id"], rpm_limit)
+            allowed_daily, daily_limit = store.touch_api_key(sub["id"])
+            if not allowed_daily:
+                raise HTTPException(429, f"当前 API Key 今日调用次数已达上限 ({daily_limit}/天)")
             return {
                 "is_master": False,
                 "id": sub["id"],
@@ -670,9 +700,46 @@ def _validate_allowed_models(models_in: list | None) -> list[str]:
     return cleaned
 
 
+def _parse_nonneg_int(val, field_name: str) -> int:
+    if val is None or val == "":
+        return 0
+    try:
+        iv = int(val)
+    except (TypeError, ValueError):
+        raise HTTPException(400, f"{field_name} 必须是非负整数") from None
+    if iv < 0 or iv > 10_000_000:
+        raise HTTPException(400, f"{field_name} 范围无效")
+    return iv
+
+
+def _parse_expires_at(val) -> int | None:
+    if val is None or val == "":
+        return None
+    if isinstance(val, (int, float)):
+        return int(val) if int(val) > 0 else None
+    text = str(val).strip()
+    if not text:
+        return None
+    if text.isdigit():
+        return int(text) if int(text) > 0 else None
+    try:
+        import datetime as _dt
+        if len(text) == 10 and text[4] == "-" and text[7] == "-":
+            dt = _dt.datetime.strptime(text, "%Y-%m-%d").replace(hour=23, minute=59, second=59)
+            return int(dt.timestamp())
+        dt = _dt.datetime.fromisoformat(text.replace("Z", "+00:00"))
+        return int(dt.timestamp())
+    except ValueError:
+        raise HTTPException(400, "expires_at 格式无效（支持 Unix 秒时间戳或 YYYY-MM-DD）") from None
+
+
 def _public_apikey(item: dict) -> dict:
     raw = str(item.get("key") or "")
     masked = raw if len(raw) <= 10 else raw[:6] + "••••" + raw[-4:]
+    now = int(time.time())
+    today = time.strftime("%Y-%m-%d", time.localtime(now))
+    exp_ts = item.get("expires_at")
+    daily_count = int(item.get("daily_count") or 0) if item.get("daily_date") == today else 0
     return {
         "id": item.get("id"),
         "name": item.get("name"),
@@ -681,6 +748,11 @@ def _public_apikey(item: dict) -> dict:
         "enabled": bool(item.get("enabled", True)),
         "allowed_accounts": list(item.get("allowed_accounts") or []),
         "allowed_models": list(item.get("allowed_models") or []),
+        "rpm_limit": int(item.get("rpm_limit") or 0),
+        "daily_limit": int(item.get("daily_limit") or 0),
+        "daily_count": daily_count,
+        "expires_at": int(exp_ts) if exp_ts else None,
+        "expired": bool(exp_ts and now >= int(exp_ts)),
         "note": item.get("note") or "",
         "created_at": item.get("created_at"),
         "updated_at": item.get("updated_at"),
@@ -2141,7 +2213,8 @@ def _queue_image(req: ImageRequest, prompt: str, reference_images: list[str],
     """Opt-in polling avoids reverse-proxy timeouts; no generation is repeated by polling."""
     if idempotency_key and len(idempotency_key) > 256:
         raise HTTPException(400, "Idempotency-Key too long")
-    key_hash = hashlib.sha256(idempotency_key.encode()).hexdigest() if idempotency_key else None
+    key_scope = api_key_id or "master"
+    key_hash = hashlib.sha256(f"{key_scope}:{idempotency_key}".encode()).hexdigest() if idempotency_key else None
     request_hash = hashlib.sha256(json.dumps(
         {"request": req.model_dump(by_alias=True), "references": reference_images},
         sort_keys=True, ensure_ascii=False).encode()).hexdigest()
@@ -3158,10 +3231,7 @@ def admin_status(_=Depends(auth)):
                 media_bytes += os.stat(p).st_size
             except OSError:
                 pass
-    active_tasks = sum(
-        1 for t in store.list_tasks(500)
-        if t.get("status") in ("queued", "processing")
-    )
+    active_tasks = store.active_task_count()
     return {
         "version": _runtime_app_version(),
         "uptime_sec": max(0, int(time.time() - _SERVER_STARTED_AT)),
@@ -3635,6 +3705,9 @@ def create_apikey(payload: dict = Body(...), _=Depends(auth)):
         allowed_models=allowed_models,
         enabled=bool(payload.get("enabled", True)),
         note=str(payload.get("note") or ""),
+        rpm_limit=_parse_nonneg_int(payload.get("rpm_limit"), "rpm_limit"),
+        daily_limit=_parse_nonneg_int(payload.get("daily_limit"), "daily_limit"),
+        expires_at=_parse_expires_at(payload.get("expires_at")),
     )
     return {"ok": True, "api_key": _public_apikey(item)}
 
@@ -3669,6 +3742,12 @@ def patch_apikey(kid: str, payload: dict = Body(...), _=Depends(auth)):
         updates["allowed_accounts"] = [str(x).strip() for x in raw_accs if str(x).strip()]
     if "allowed_models" in payload:
         updates["allowed_models"] = _validate_allowed_models(payload.get("allowed_models"))
+    if "rpm_limit" in payload:
+        updates["rpm_limit"] = _parse_nonneg_int(payload.get("rpm_limit"), "rpm_limit")
+    if "daily_limit" in payload:
+        updates["daily_limit"] = _parse_nonneg_int(payload.get("daily_limit"), "daily_limit")
+    if "expires_at" in payload:
+        updates["expires_at"] = _parse_expires_at(payload.get("expires_at"))
     if "note" in payload:
         updates["note"] = str(payload.get("note") or "")
     updated = store.update_api_key(kid, **updates)
@@ -3681,6 +3760,8 @@ def patch_apikey(kid: str, payload: dict = Body(...), _=Depends(auth)):
 def remove_apikey(kid: str, _=Depends(auth)):
     if not store.delete_api_key(kid):
         raise HTTPException(404, "API Key 不存在")
+    with _API_KEY_RPM_LOCK:
+        _API_KEY_RPM_BUCKETS.pop(kid, None)
     return {"ok": True, "deleted": kid}
 
 

@@ -141,6 +141,8 @@ class Config:
         default_factory=lambda: max(600, int(_env("MUSE2API_DOWNLOAD_TEMP_TTL", "7200"))))
     media_retention_days: int = field(
         default_factory=lambda: max(0, int(_env("MUSE2API_MEDIA_RETENTION_DAYS", "0"))))
+    max_tasks: int = field(
+        default_factory=lambda: max(0, int(_env("MUSE2API_MAX_TASKS", "2000"))))
 
     @property
     def data_dir(self) -> str:

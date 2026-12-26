@@ -804,9 +804,23 @@ class Store:
                  "status": "queued", "created_at": int(time.time()),
                  "updated_at": int(time.time()), "result": None, "error": None}
             self.tasks[tid] = t
+            max_tasks = int(getattr(self.cfg, "max_tasks", 2000) or 0)
+            if max_tasks > 0 and len(self.tasks) > max_tasks:
+                terminal = sorted(
+                    (item for item in self.tasks.values()
+                     if item.get("status") not in ("queued", "processing")),
+                    key=lambda item: item.get("created_at") or 0,
+                )
+                overflow = len(self.tasks) - max_tasks
+                for old in terminal[:overflow]:
+                    self.tasks.pop(old["id"], None)
             _write(self.cfg.tasks_file, self.tasks)
             self._last_task_disk_write = time.monotonic()
             return t
+
+    def active_task_count(self) -> int:
+        with _LOCK:
+            return sum(1 for t in self.tasks.values() if t.get("status") in ("queued", "processing"))
 
     def update_task(self, tid: str, **kw):
         with _LOCK:
@@ -892,7 +906,9 @@ class Store:
     def add_api_key(self, name: str, key: str,
                     allowed_accounts: list[str] | None = None,
                     allowed_models: list[str] | None = None,
-                    enabled: bool = True, note: str = "") -> dict:
+                    enabled: bool = True, note: str = "",
+                    rpm_limit: int = 0, daily_limit: int = 0,
+                    expires_at: int | None = None) -> dict:
         with _LOCK:
             now = int(time.time())
             item = {
@@ -902,6 +918,11 @@ class Store:
                 "enabled": bool(enabled),
                 "allowed_accounts": list(dict.fromkeys(str(x).strip() for x in (allowed_accounts or []) if str(x).strip())),
                 "allowed_models": list(dict.fromkeys(str(x).strip() for x in (allowed_models or []) if str(x).strip())),
+                "rpm_limit": max(0, int(rpm_limit or 0)),
+                "daily_limit": max(0, int(daily_limit or 0)),
+                "expires_at": int(expires_at) if (expires_at is not None and int(expires_at) > 0) else None,
+                "daily_date": "",
+                "daily_count": 0,
                 "note": str(note or "").strip()[:300],
                 "created_at": now,
                 "updated_at": now,
@@ -931,6 +952,13 @@ class Store:
                     k["allowed_models"] = list(dict.fromkeys(
                         str(x).strip() for x in kw["allowed_models"] if str(x).strip()
                     ))
+                if "rpm_limit" in kw and kw["rpm_limit"] is not None:
+                    k["rpm_limit"] = max(0, int(kw["rpm_limit"] or 0))
+                if "daily_limit" in kw and kw["daily_limit"] is not None:
+                    k["daily_limit"] = max(0, int(kw["daily_limit"] or 0))
+                if "expires_at" in kw:
+                    val = kw["expires_at"]
+                    k["expires_at"] = int(val) if (val is not None and int(val) > 0) else None
                 if "note" in kw and kw["note"] is not None:
                     k["note"] = str(kw["note"]).strip()[:300]
                 k["updated_at"] = int(time.time())
@@ -947,16 +975,27 @@ class Store:
                 return True
             return False
 
-    def touch_api_key(self, kid: str) -> None:
+    def touch_api_key(self, kid: str, enforce_daily: bool = True) -> tuple[bool, int]:
+        """Record one API key call and enforce optional daily_limit.
+        Returns (allowed, daily_limit)."""
         with _LOCK:
             now = int(time.time())
+            today = time.strftime("%Y-%m-%d", time.localtime(now))
             now_mono = time.monotonic()
             for k in self.api_keys:
                 if k.get("id") == kid:
+                    if k.get("daily_date") != today:
+                        k["daily_date"] = today
+                        k["daily_count"] = 0
+                    limit = int(k.get("daily_limit") or 0)
+                    if enforce_daily and limit > 0 and int(k.get("daily_count") or 0) >= limit:
+                        return False, limit
                     first = k.get("last_used") is None
                     k["last_used"] = now
                     k["use_count"] = int(k.get("use_count") or 0) + 1
+                    k["daily_count"] = int(k.get("daily_count") or 0) + 1
                     if first or (now_mono - self._last_apikey_disk_write) >= 5.0:
                         _write(self._api_keys_file, self.api_keys)
                         self._last_apikey_disk_write = now_mono
-                    return
+                    return True, limit
+            return True, 0

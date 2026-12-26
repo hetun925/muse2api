@@ -136,6 +136,7 @@ async function loadPool(){
       clearCoolBtn.textContent = (LANG === 'en' ? `Clear all cooldowns (${coolingCount})` : `解除全部冷却 (${coolingCount})`);
     }
     renderPool();
+    if (typeof renderApiKeys === 'function') renderApiKeys();
   }catch(e){
     $('poolBody').innerHTML = authOK === false
       ? '<tr><td colspan="10" class="empty">🔑 请先在右上角填入 API Key 并点「保存」</td></tr>'
