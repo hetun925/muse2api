@@ -435,6 +435,12 @@ class Store:
         self._templates_file = getattr(cfg, "templates_file", os.path.join(base_data, "templates.json"))
         raw_tpl = _read(self._templates_file, [])
         self.templates: list[dict] = [t for t in raw_tpl if isinstance(t, dict) and t.get("id")]
+        self._model_aliases_file = getattr(cfg, "model_aliases_file", os.path.join(base_data, "model_aliases.json"))
+        raw_ma = _read(self._model_aliases_file, {})
+        self.model_aliases: dict[str, str] = (
+            {str(k).strip().lower(): str(v).strip().lower() for k, v in raw_ma.items() if isinstance(k, str) and isinstance(v, str)}
+            if isinstance(raw_ma, dict) else {}
+        )
         self.seed_video_history_from_tasks()
 
     # ---------- 账号 ----------
@@ -691,9 +697,9 @@ class Store:
                     and (allowed is None or a["id"] in allowed)]
             if not live:
                 return None
-            if any((a.get("video_cooldown_until") or 0) <= now for a in live):
+            if any(_safe_int(a.get("video_cooldown_until"), 0, min_val=0) <= now for a in live):
                 return 0
-            return min(int(a.get("video_cooldown_until") or 0) for a in live)
+            return min(_safe_int(a.get("video_cooldown_until"), 0, min_val=0) for a in live)
 
     def has_non_cooling_video_account(self, exclude_ids: set[str] | None = None,
                                       allowed_ids: set[str] | list[str] | None = None) -> bool:
@@ -706,7 +712,7 @@ class Store:
                 and a.get("ok") is not False
                 and a["id"] not in excl
                 and (allowed is None or a["id"] in allowed)
-                and (a.get("video_cooldown_until") or 0) <= now
+                and _safe_int(a.get("video_cooldown_until"), 0, min_val=0) <= now
                 for a in self.accounts
             )
 
@@ -741,7 +747,7 @@ class Store:
                 if mode == "region":
                     until = now + self.VIDEO_REGION_COOLDOWN_SEC
                 elif is_weekly:
-                    streak = int(a.get("video_quota_streak") or 0) + 1
+                    streak = _safe_int(a.get("video_quota_streak"), 0, min_val=0) + 1
                     a["video_quota_streak"] = streak
                     reset_ts = self._weekly_reset_ts(a)
                     if reset_ts and reset_ts > now:
@@ -750,7 +756,7 @@ class Store:
                     else:
                         until = now + self.VIDEO_WEEKLY_COOLDOWN_SEC
                 elif mode == "quota":
-                    streak = int(a.get("video_quota_streak") or 0) + 1
+                    streak = _safe_int(a.get("video_quota_streak"), 0, min_val=0) + 1
                     a["video_quota_streak"] = streak
                     esc = (3600, 7200, 14400, 21600)[min(streak - 1, 3)]
                     if streak == 1 and rolling_wake > now:
@@ -760,7 +766,7 @@ class Store:
                         cand = max(now + esc, rolling_wake) if rolling_wake > now else (now + esc)
                         until = min(cand, now + self.VIDEO_QUOTA_MAX_COOLDOWN)
                 else:
-                    t_streak = int(a.get("video_timeout_streak") or 0) + 1
+                    t_streak = _safe_int(a.get("video_timeout_streak"), 0, min_val=0) + 1
                     a["video_timeout_streak"] = t_streak
                     if len(vts) >= self.VIDEO_TIMEOUT_HIGH_USAGE or t_streak >= 2:
                         if rolling_wake > now:
@@ -794,7 +800,7 @@ class Store:
             now = int(time.time())
             cleared = 0
             for a in self.accounts:
-                if int(a.get("video_cooldown_until") or 0) > now:
+                if _safe_int(a.get("video_cooldown_until"), 0, min_val=0) > now:
                     a["video_cooldown_until"] = 0
                     a["video_cooldown_reason"] = ""
                     a["video_quota_streak"] = 0
@@ -996,14 +1002,14 @@ class Store:
                 })
                 a["health_events"] = evs[-10:]
                 if lat_safe > 0:
-                    prev_lat = float(a.get("avg_latency_ms") or 0)
+                    prev_lat = float(_safe_int(a.get("avg_latency_ms"), 0, min_val=0))
                     a["avg_latency_ms"] = int(round(lat_safe if prev_lat <= 0 else (prev_lat * 0.7 + lat_safe * 0.3)))
                 if ok:
                     a["consecutive_failures"] = 0
                     a["circuit_open_until"] = 0
                     a["circuit_reason"] = ""
                 else:
-                    cf = int(a.get("consecutive_failures") or 0) + 1
+                    cf = _safe_int(a.get("consecutive_failures"), 0, min_val=0) + 1
                     a["consecutive_failures"] = cf
                     if cf >= self.CIRCUIT_BREAKER_THRESHOLD:
                         a["circuit_open_until"] = now + self.CIRCUIT_BREAKER_COOLDOWN_SEC
@@ -1028,8 +1034,8 @@ class Store:
             now = int(time.time())
             cleared = 0
             for a in self.accounts:
-                if (a.get("circuit_open_until") or 0) > now or int(a.get("consecutive_failures") or 0) > 0:
-                    if (a.get("circuit_open_until") or 0) > now:
+                if _safe_int(a.get("circuit_open_until"), 0, min_val=0) > now or _safe_int(a.get("consecutive_failures"), 0, min_val=0) > 0:
+                    if _safe_int(a.get("circuit_open_until"), 0, min_val=0) > now:
                         cleared += 1
                     a["consecutive_failures"] = 0
                     a["circuit_open_until"] = 0
@@ -1112,19 +1118,19 @@ class Store:
                     1 if (avoid_p and self._account_proxy_key(a) in avoid_p) else 0,
                     _kind_penalty(a),
                     0 if self.account_health_score(a, now) >= 60 else 1,
-                    -int(a.get("priority") or 0),
+                    -_safe_int(a.get("priority"), 0, min_val=-10, max_val=100),
                     a.get("last_used") or 0.0,
                     len(self._prune_video_ts(a, now)),
-                    a.get("use_count") or 0,
+                    _safe_int(a.get("use_count"), 0, min_val=0),
                 ))
             else:
                 candidates.sort(key=lambda a: (
                     1 if (avoid_p and self._account_proxy_key(a) in avoid_p) else 0,
                     _kind_penalty(a),
                     0 if self.account_health_score(a, now) >= 60 else 1,
-                    -int(a.get("priority") or 0),
+                    -_safe_int(a.get("priority"), 0, min_val=-10, max_val=100),
                     a.get("last_used") or 0.0,
-                    a.get("use_count") or 0,
+                    _safe_int(a.get("use_count"), 0, min_val=0),
                 ))
 
             acc = candidates[0]
@@ -1663,29 +1669,29 @@ class Store:
                 if k.get("monthly_ym") != ym:
                     k["monthly_ym"] = ym
                     k["monthly_count"] = 0
-                d_lim = int(k.get("daily_limit") or 0)
-                if d_lim > 0 and int(k.get("daily_count") or 0) >= d_lim:
+                d_lim = _safe_int(k.get("daily_limit"), 0, min_val=0)
+                if d_lim > 0 and _safe_int(k.get("daily_count"), 0, min_val=0) >= d_lim:
                     _write(self._api_keys_file, self.api_keys)
                     self._last_apikey_disk_write = now_mono
                     self._apikey_dirty = False
                     return False, f"当前 API Key 今日调用次数已达上限 ({d_lim}/天)"
-                m_lim = int(k.get("monthly_limit") or 0)
-                if m_lim > 0 and int(k.get("monthly_count") or 0) >= m_lim:
+                m_lim = _safe_int(k.get("monthly_limit"), 0, min_val=0)
+                if m_lim > 0 and _safe_int(k.get("monthly_count"), 0, min_val=0) >= m_lim:
                     _write(self._api_keys_file, self.api_keys)
                     self._last_apikey_disk_write = now_mono
                     self._apikey_dirty = False
                     return False, f"当前 API Key 本月调用次数已达上限 ({m_lim}/月)"
-                t_lim = int(k.get("total_limit") or 0)
-                if t_lim > 0 and int(k.get("use_count") or 0) >= t_lim:
+                t_lim = _safe_int(k.get("total_limit"), 0, min_val=0)
+                if t_lim > 0 and _safe_int(k.get("use_count"), 0, min_val=0) >= t_lim:
                     _write(self._api_keys_file, self.api_keys)
                     self._last_apikey_disk_write = now_mono
                     self._apikey_dirty = False
                     return False, f"当前 API Key 总调用次数已达上限 ({t_lim} 次)"
                 first = k.get("last_used") is None
                 k["last_used"] = now
-                k["use_count"] = int(k.get("use_count") or 0) + 1
-                k["daily_count"] = int(k.get("daily_count") or 0) + 1
-                k["monthly_count"] = int(k.get("monthly_count") or 0) + 1
+                k["use_count"] = _safe_int(k.get("use_count"), 0, min_val=0) + 1
+                k["daily_count"] = _safe_int(k.get("daily_count"), 0, min_val=0) + 1
+                k["monthly_count"] = _safe_int(k.get("monthly_count"), 0, min_val=0) + 1
                 self._apikey_dirty = True
                 hit_limit = (
                     (d_lim > 0 and k["daily_count"] >= d_lim)
@@ -1716,14 +1722,14 @@ class Store:
                     if k.get("monthly_ym") != ym:
                         k["monthly_ym"] = ym
                         k["monthly_count"] = 0
-                    limit = int(k.get("daily_limit") or 0)
-                    if enforce_daily and limit > 0 and int(k.get("daily_count") or 0) >= limit:
+                    limit = _safe_int(k.get("daily_limit"), 0, min_val=0)
+                    if enforce_daily and limit > 0 and _safe_int(k.get("daily_count"), 0, min_val=0) >= limit:
                         return False, limit
                     first = k.get("last_used") is None
                     k["last_used"] = now
-                    k["use_count"] = int(k.get("use_count") or 0) + 1
-                    k["daily_count"] = int(k.get("daily_count") or 0) + 1
-                    k["monthly_count"] = int(k.get("monthly_count") or 0) + 1
+                    k["use_count"] = _safe_int(k.get("use_count"), 0, min_val=0) + 1
+                    k["daily_count"] = _safe_int(k.get("daily_count"), 0, min_val=0) + 1
+                    k["monthly_count"] = _safe_int(k.get("monthly_count"), 0, min_val=0) + 1
                     self._apikey_dirty = True
                     if first or self._last_apikey_disk_write == 0.0 or (now_mono - self._last_apikey_disk_write) >= 5.0:
                         _write(self._api_keys_file, self.api_keys)
@@ -1827,7 +1833,7 @@ class Store:
     def update_proxy_test(self, pid: str, result: dict) -> dict | None:
         with _LOCK:
             mt = self.get_maintenance()
-            threshold = int(mt.get("proxy_auto_disable_threshold") or 0)
+            threshold = _safe_int(mt.get("proxy_auto_disable_threshold"), 0, min_val=0)
             for p in self.proxies:
                 if p.get("id") != pid:
                     continue
@@ -1835,7 +1841,7 @@ class Store:
                 if res.get("ok") is True:
                     res["fail_streak"] = 0
                 elif res.get("ok") is False:
-                    prev_streak = int((p.get("status") or {}).get("fail_streak") or 0)
+                    prev_streak = _safe_int((p.get("status") or {}).get("fail_streak"), 0, min_val=0)
                     streak = prev_streak + 1
                     res["fail_streak"] = streak
                     if threshold > 0 and streak >= threshold and p.get("enabled", True):
@@ -2109,14 +2115,25 @@ class Store:
             out: dict[str, dict] = {}
             for i in range(safe_days - 1, -1, -1):
                 dk = time.strftime("%Y-%m-%d", time.localtime(now - i * 86400))
-                rec = daily.get(dk) or {}
-                by_key = rec.get("by_key") or {}
-                row = by_key.get(scope) or {}
+                rec = daily.get(dk)
+                if not isinstance(rec, dict):
+                    rec = {}
+                by_key = rec.get("by_key")
+                if not isinstance(by_key, dict):
+                    by_key = {}
+                row = by_key.get(scope)
+                if not isinstance(row, dict):
+                    row = {}
+                raw_bk = row.get("by_kind")
+                safe_bk = (
+                    {str(bk_k): _safe_int(bk_v, 0, min_val=0) for bk_k, bk_v in raw_bk.items()}
+                    if isinstance(raw_bk, dict) else {}
+                )
                 out[dk] = {
-                    "calls": int(row.get("calls") or 0),
-                    "ok": int(row.get("ok") or 0),
-                    "fail": int(row.get("fail") or 0),
-                    "by_kind": dict(row.get("by_kind") or {}) if isinstance(row.get("by_kind"), dict) else {},
+                    "calls": _safe_int(row.get("calls"), 0, min_val=0),
+                    "ok": _safe_int(row.get("ok"), 0, min_val=0),
+                    "fail": _safe_int(row.get("fail"), 0, min_val=0),
+                    "by_kind": safe_bk,
                 }
             return out
 
@@ -2360,6 +2377,7 @@ class Store:
                 "s3": (copy.deepcopy(self.s3) if include_secrets else self.public_s3()),
                 "nodes": ([copy.deepcopy(n) for n in self.nodes] if include_secrets else self.list_nodes()),
                 "templates": [copy.deepcopy(t) for t in self.templates],
+                "model_aliases": self.get_model_aliases(),
             }
 
     @staticmethod
@@ -2385,7 +2403,7 @@ class Store:
             raise ValueError("mode 仅支持 merge 或 replace")
         if mode == "replace" and bundle.get("include_secrets") is not True:
             raise ValueError("覆盖模式 (replace) 仅接受含完整凭据的备份 (include_secrets=true)，请改用合并模式 (merge) 或导出完整备份")
-        counts = {"accounts": 0, "api_keys": 0, "proxies": 0, "webhook": 0, "maintenance": 0, "media_meta": 0, "templates": 0, "s3": 0, "nodes": 0}
+        counts = {"accounts": 0, "api_keys": 0, "proxies": 0, "webhook": 0, "maintenance": 0, "media_meta": 0, "templates": 0, "s3": 0, "nodes": 0, "model_aliases": 0}
         with _LOCK:
             # --- Stage & pre-validate ALL sections before mutating any state or disk ---
             staged_api_keys: list[dict] | None = None
@@ -2790,7 +2808,63 @@ class Store:
                             continue
                         counts["nodes"] += 1
                 _write(self._nodes_file, self.nodes)
+            if isinstance(bundle.get("model_aliases"), dict):
+                validated_ma = self._validate_model_aliases(bundle["model_aliases"])
+                if mode == "replace":
+                    self.model_aliases = validated_ma
+                else:
+                    merged_ma = self.get_model_aliases()
+                    merged_ma.update(validated_ma)
+                    self.model_aliases = self._validate_model_aliases(merged_ma)
+                _write(self._model_aliases_file, self.model_aliases)
+                counts["model_aliases"] = len(validated_ma)
         return counts
+
+    # ---------- 自定义模型别名路由 ----------
+    CANONICAL_MODEL_TARGETS = ("muse-spark", "muse-image", "muse-image-2.0", "muse-video", "muse-video-2.0")
+    _MODEL_ALIAS_RE = re.compile(r"^[a-z0-9][a-z0-9._:/-]{0,79}$")
+
+    @classmethod
+    def _validate_model_aliases(cls, aliases: dict) -> dict[str, str]:
+        if not isinstance(aliases, dict):
+            raise ValueError("model_aliases 必须是对象")
+        if len(aliases) > 100:
+            raise ValueError("自定义模型别名最多支持 100 条")
+        canonical = set(cls.CANONICAL_MODEL_TARGETS)
+        clean: dict[str, str] = {}
+        for raw_k, raw_v in aliases.items():
+            if not isinstance(raw_k, str) or not isinstance(raw_v, str):
+                raise ValueError("模型别名和目标模型名必须是字符串")
+            k = raw_k.strip().lower()
+            v = raw_v.strip().lower()
+            if not k or not cls._MODEL_ALIAS_RE.match(k):
+                raise ValueError(f"模型别名格式无效：{raw_k!r}")
+            if k in canonical:
+                raise ValueError(f"不能覆盖内置标准模型 ID：{k}")
+            if v not in canonical:
+                raise ValueError(f"目标模型无效：{raw_v!r}（仅支持 {', '.join(cls.CANONICAL_MODEL_TARGETS)}）")
+            clean[k] = v
+        return clean
+
+    def get_model_aliases(self) -> dict[str, str]:
+        with _LOCK:
+            out: dict[str, str] = {}
+            canonical = set(self.CANONICAL_MODEL_TARGETS)
+            if isinstance(self.model_aliases, dict):
+                for raw_k, raw_v in self.model_aliases.items():
+                    if not isinstance(raw_k, str) or not isinstance(raw_v, str):
+                        continue
+                    k, v = raw_k.strip().lower(), raw_v.strip().lower()
+                    if k and k not in canonical and self._MODEL_ALIAS_RE.match(k) and v in canonical:
+                        out[k] = v
+            return out
+
+    def save_model_aliases(self, aliases: dict) -> dict[str, str]:
+        clean = self._validate_model_aliases(aliases)
+        with _LOCK:
+            self.model_aliases = dict(clean)
+            _write(self._model_aliases_file, self.model_aliases)
+            return dict(self.model_aliases)
 
     # ---------- 对象存储 S3 / R2 / MinIO ----------
     def get_s3(self) -> dict:

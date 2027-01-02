@@ -305,6 +305,62 @@ function renderTaskHistoryScope(){
 function loadMoreTasks(){
   return loadTasks(Math.min(taskHistoryLimit * 2, MAX_TASK_HISTORY));
 }
+async function loadLiveQueue(){
+  const card = $('liveQueueCard');
+  if (!card) return;
+  try{
+    const d = await api('/admin/queue/live');
+    renderLiveQueue(d);
+  }catch(_e){
+    // Ignore on mock fixtures or before auth.
+  }
+}
+
+function renderLiveQueue(d){
+  const card = $('liveQueueCard');
+  const badges = $('liveQueueBadges');
+  const body = $('liveQueueBody');
+  if (!card || !body || !d || typeof d !== 'object') return;
+  const isEn = LANG === 'en';
+  const isViewer = typeof currentRole !== 'undefined' && currentRole === 'viewer';
+  const conc = d.concurrency || {};
+  const vq = d.video_queue || {};
+  if (badges) {
+    const busyList = Array.isArray(d.busy_accounts) ? d.busy_accounts : [];
+    const parts = [
+      `<span class="badge info">${isEn ? 'Concurrency' : '并发'}: ${esc(conc.in_use || 0)} / ${esc(conc.limit || 2)}</span>`,
+      `<span class="badge ${(vq.active || 0) >= (vq.limit || 16) ? 'warn' : 'mute'}">${isEn ? 'Video queue' : '视频队列'}: ${esc(vq.active || 0)} / ${esc(vq.limit || 16)}</span>`,
+    ];
+    for (const ba of busyList.slice(0, 6)) {
+      parts.push(`<span class="badge ok">${esc(ba.label || ba.id)}</span>`);
+    }
+    badges.innerHTML = parts.join('');
+  }
+  const running = Array.isArray(d.running) ? d.running : [];
+  const queued = Array.isArray(d.queued) ? d.queued : [];
+  if (!running.length && !queued.length) {
+    body.textContent = isEn ? 'No running or queued tasks right now' : '当前无运行中或排队中的任务';
+    card.style.display = '';
+    return;
+  }
+  const rows = [];
+  for (const t of running) {
+    const accTxt = t.account_label ? ` · ${esc(t.account_label)}` : '';
+    const cancelBtn = isViewer ? '' : ` <button type="button" class="danger mini" onclick="cancelTask(decodeURIComponent('${encodeURIComponent(String(t.id || ''))}'))">${isEn ? 'Cancel' : '取消'}</button>`;
+    rows.push(`<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:5px 0;border-bottom:1px dashed var(--line);flex-wrap:wrap">` +
+      `<span><span class="badge info">${isEn ? 'Running' : '执行中'}</span> <code class="mono">${esc(t.id || '')}</code> <span class="badge mute">${esc(t.kind || '')}</span>${accTxt} · ${esc(t.prompt || '')}</span>` +
+      `<span><span class="mono" style="color:var(--muted)">${esc(t.elapsed_sec || 0)}s</span>${cancelBtn}</span></div>`);
+  }
+  for (const t of queued) {
+    const cancelBtn = isViewer ? '' : ` <button type="button" class="danger mini" onclick="cancelTask(decodeURIComponent('${encodeURIComponent(String(t.id || ''))}'))">${isEn ? 'Cancel' : '取消'}</button>`;
+    rows.push(`<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:5px 0;border-bottom:1px dashed var(--line);flex-wrap:wrap">` +
+      `<span><span class="badge warn">#${esc(t.position || 0)} ${isEn ? 'Queued' : '排队中'}</span> <code class="mono">${esc(t.id || '')}</code> <span class="badge mute">${esc(t.kind || '')}</span> · ${esc(t.prompt || '')}</span>` +
+      `<span><span class="mono" style="color:var(--muted)">${esc(t.wait_sec || 0)}s</span>${cancelBtn}</span></div>`);
+  }
+  body.innerHTML = rows.join('');
+  card.style.display = '';
+}
+
 async function loadTasks(limit = taskHistoryLimit){
   const seq = ++taskLoadSequence;
   const more = $('btnLoadMoreTasks');
@@ -321,6 +377,7 @@ async function loadTasks(limit = taskHistoryLimit){
     updateTaskStats(allTasks);
     renderTasks();
     renderTaskHistoryScope();
+    loadLiveQueue();
   }catch(e){
     if (seq !== taskLoadSequence) return;
     if (allTasks.length) toast((LANG === 'en' ? 'Could not load tasks: ' : '加载任务失败：') + e.message, 'bad');

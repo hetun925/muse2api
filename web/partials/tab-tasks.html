@@ -43,6 +43,19 @@
       </div>
     </div>
 
+    <div class="card" id="liveQueueCard" style="display:none;margin-bottom:14px">
+      <div class="card-bar">
+        <div class="card-bar-left" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+          <h3 style="margin:0">实时并发与排队队列</h3>
+          <span id="liveQueueBadges" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center"></span>
+        </div>
+        <div class="card-bar-right">
+          <button type="button" class="ghost mini" onclick="loadLiveQueue()">刷新</button>
+        </div>
+      </div>
+      <div id="liveQueueBody" class="hint" style="margin:6px 0 0">当前无运行中或排队中的任务</div>
+    </div>
+
     <div class="card">
       <div class="card-bar">
         <div class="card-bar-left">

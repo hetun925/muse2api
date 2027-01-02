@@ -233,9 +233,9 @@ CFG.ensure_dirs()
 def _runtime_app_version() -> str:
     try:
         with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "version.json"), encoding="utf-8") as handle:
-            return str(json.load(handle).get("version") or "1.24.0")
+            return str(json.load(handle).get("version") or "1.25.0")
     except Exception:
-        return "1.24.0"
+        return "1.25.0"
 
 
 _SERVER_STARTED_AT = time.time()
@@ -896,6 +896,10 @@ MODEL_ALIASES = {
 
 def resolve_model(name: str | None, default: str = "muse-image") -> str:
     n = (name or "").strip().lower()
+    if n and hasattr(store, "get_model_aliases"):
+        custom_target = store.get_model_aliases().get(n)
+        if custom_target:
+            return MODEL_ALIASES.get(custom_target, custom_target)
     return MODEL_ALIASES.get(n, n or default)
 
 
@@ -2284,6 +2288,20 @@ class ChatRequest(BaseModel):
     response_format: object | None = None
     stream_options: object | None = None
 
+    @field_validator("temperature", mode="before")
+    @classmethod
+    def _reject_bad_temperature(cls, value):
+        if value is None:
+            return None
+        if isinstance(value, bool):
+            raise ValueError("temperature must be a finite number, not a boolean")
+        try:
+            if not math.isfinite(float(value)):
+                raise ValueError("temperature must be a finite number, not a boolean")
+        except (TypeError, ValueError, OverflowError):
+            raise ValueError("temperature must be a finite number, not a boolean") from None
+        return value
+
     @field_validator("max_tokens", "timeout", mode="before")
     @classmethod
     def _reject_bool_ints(cls, value):
@@ -2368,6 +2386,19 @@ class AccountRequest(BaseModel):
     expires: dict[str, int] = Field(default_factory=dict)   # cookie 名 -> 过期时间戳
     proxy: AccountProxy | None = None
     groups: list[str] | None = None
+
+    @field_validator("expires", mode="before")
+    @classmethod
+    def _reject_bool_expires(cls, value):
+        if value is None:
+            return {}
+        if isinstance(value, dict):
+            for ek, ev in value.items():
+                if isinstance(ev, bool):
+                    raise ValueError("expires values must be integers, not booleans")
+                if isinstance(ev, float) and not math.isfinite(ev):
+                    raise ValueError("expires values must be integers, not booleans")
+        return value
 
 
 class AccountPatch(BaseModel):
@@ -6546,6 +6577,20 @@ class AnthropicMessagesRequest(BaseModel):
     timeout: int | None = Field(default=None, ge=1, le=1800)
     tools: list[dict] | None = None
 
+    @field_validator("temperature", mode="before")
+    @classmethod
+    def _reject_bad_temperature(cls, value):
+        if value is None:
+            return None
+        if isinstance(value, bool):
+            raise ValueError("temperature must be a finite number, not a boolean")
+        try:
+            if not math.isfinite(float(value)):
+                raise ValueError("temperature must be a finite number, not a boolean")
+        except (TypeError, ValueError, OverflowError):
+            raise ValueError("temperature must be a finite number, not a boolean") from None
+        return value
+
     @field_validator("max_tokens", "timeout", mode="before")
     @classmethod
     def _reject_bool_ints(cls, value):
@@ -6925,6 +6970,98 @@ def save_generation_queue(req: QueueSettings, _=Depends(auth)):
     GEN_LOCK.set_limit(target_conc)
     _record_audit("queue_settings_updated", f"timeout={req.queue_timeout},max_concurrency={GEN_LOCK.limit}")
     return _generation_queue_payload()
+
+
+@app.get("/admin/queue/live")
+def get_live_queue(_=Depends(auth_readonly)):
+    """Real-time snapshot of running jobs, FIFO queued jobs, and busy accounts."""
+    now_s = int(time.time())
+    with ACCOUNT_POOL.cond:
+        busy_ids = sorted(ACCOUNT_POOL.busy_accounts)
+    accs = store.list_accounts() if hasattr(store, "list_accounts") else []
+    acc_labels = {str(a.get("id")): str(a.get("label") or a.get("id")) for a in accs}
+    busy_accounts = [{"id": aid, "label": acc_labels.get(aid, aid)} for aid in busy_ids]
+    snap = store.snapshot_tasks() if hasattr(store, "snapshot_tasks") else list(store.tasks.values())
+    running_raw = []
+    queued_raw = []
+    for t in snap:
+        st = str(t.get("status") or "").lower()
+        if st in ("processing", "running"):
+            running_raw.append(t)
+        elif st in ("queued", "pending"):
+            queued_raw.append(t)
+    running_raw.sort(key=lambda t: float(t.get("started_at") or t.get("created_at") or 0))
+    queued_raw.sort(key=lambda t: float(t.get("created_at") or 0))
+    running_out = []
+    for t in running_raw:
+        acc_id = str(t.get("account") or "")
+        started = float(t.get("started_at") or t.get("created_at") or now_s)
+        running_out.append({
+            "id": t.get("id"),
+            "kind": t.get("kind") or "",
+            "model": t.get("model") or "",
+            "account": acc_id,
+            "account_label": acc_labels.get(acc_id, acc_id) if acc_id else "",
+            "prompt": str(t.get("prompt") or "")[:120],
+            "elapsed_sec": max(0, int(now_s - started)),
+            "queue_elapsed": t.get("queue_elapsed") or 0,
+            "attempt": _clamp_query_int(t.get("attempt"), 1, 1, 100),
+            "progress": _clamp_query_int(t.get("progress"), 0, 0, 100),
+        })
+    queued_out = []
+    for pos, t in enumerate(queued_raw, 1):
+        created = float(t.get("created_at") or now_s)
+        queued_out.append({
+            "position": pos,
+            "id": t.get("id"),
+            "kind": t.get("kind") or "",
+            "model": t.get("model") or "",
+            "prompt": str(t.get("prompt") or "")[:120],
+            "wait_sec": max(0, int(now_s - created)),
+        })
+    active_videos = sum(1 for t in (running_raw + queued_raw) if (t.get("kind") or "") == "video")
+    return {
+        "now": now_s,
+        "concurrency": {
+            "limit": GEN_LOCK.limit,
+            "in_use": GEN_LOCK.in_use,
+            "available": max(0, GEN_LOCK.limit - GEN_LOCK.in_use),
+        },
+        "video_queue": {
+            "active": active_videos,
+            "limit": _effective_video_queue_limit(),
+        },
+        "queue_timeout": QUEUE_POLICY.settings().get("queue_timeout", 3600),
+        "busy_accounts": busy_accounts,
+        "running": running_out,
+        "queued": queued_out,
+    }
+
+
+@app.get("/admin/model-aliases")
+def get_model_aliases_endpoint(_=Depends(auth_readonly)):
+    return {
+        "aliases": store.get_model_aliases(),
+        "targets": list(store.CANONICAL_MODEL_TARGETS),
+        "builtin_count": len(MODEL_ALIASES),
+    }
+
+
+@app.put("/admin/model-aliases")
+def save_model_aliases_endpoint(payload: Any = Body(...), _=Depends(auth)):
+    raw = payload.get("aliases") if isinstance(payload, dict) and "aliases" in payload else payload
+    if not isinstance(raw, dict):
+        raise HTTPException(400, "aliases 必须是对象")
+    try:
+        saved = store.save_model_aliases(raw)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from None
+    _record_audit("model_aliases_updated", f"count={len(saved)}")
+    return {
+        "ok": True,
+        "aliases": saved,
+        "targets": list(store.CANONICAL_MODEL_TARGETS),
+    }
 
 @app.get("/v1/media/{name}/thumbnail")
 @app.head("/v1/media/{name}/thumbnail")
@@ -12398,6 +12535,14 @@ async def mcp_endpoint(payload: Any = Body(...), principal: dict = Depends(api_a
             if not allowed_ep or t["name"] not in _MCP_TOOL_ENDPOINT_MAP or _MCP_TOOL_ENDPOINT_MAP[t["name"]] in allowed_ep
         ]
         return _ok({"tools": tools_out})
+    def _mcp_str_arg(d: dict, key: str, field: str, default: str = "") -> str:
+        if key not in d or d[key] is None:
+            return default
+        val = d[key]
+        if not isinstance(val, str):
+            raise HTTPException(400, f"{field} 必须是字符串")
+        return val
+
     if method == "tools/call":
         name = str(params.get("name") or "")
         if "arguments" in params and params["arguments"] is not None and not isinstance(params["arguments"], dict):
@@ -12407,7 +12552,7 @@ async def mcp_endpoint(payload: Any = Body(...), principal: dict = Depends(api_a
             if name == "muse_chat":
                 chat_req = ChatRequest(
                     model=str(args.get("model") or "muse-spark"),
-                    messages=[ChatMessage(role="user", content=str(args.get("prompt") or ""))],
+                    messages=[ChatMessage(role="user", content=_mcp_str_arg(args, "prompt", "prompt"))],
                     stream=False,
                 )
                 if not build_chat_prompt(chat_req.messages):
@@ -12421,9 +12566,11 @@ async def mcp_endpoint(payload: Any = Body(...), principal: dict = Depends(api_a
                     raise HTTPException(502, "对话接口返回空结果")
                 txt = (choices[0].get("message") or {}).get("content") or ""
             elif name == "muse_generate_image":
+                img_n = _parse_strict_int(args.get("n"), "n", 1, min_val=1, max_val=4) if args.get("n") is not None else 1
                 img_req = ImageRequest(
-                    prompt=str(args.get("prompt") or ""),
+                    prompt=_mcp_str_arg(args, "prompt", "prompt"),
                     model=str(args.get("model") or "muse-image-2.0"),
+                    n=img_n,
                     size=str(args.get("size") or "1:1"),
                 )
                 if not (img_req.prompt or "").strip():
@@ -12437,7 +12584,7 @@ async def mcp_endpoint(payload: Any = Body(...), principal: dict = Depends(api_a
                 raw_dur = args.get("duration")
                 dur_val = _parse_strict_int(raw_dur, "duration", 5, min_val=1, max_val=60) if raw_dur is not None else 5
                 vid_req = VideoRequest(
-                    prompt=str(args.get("prompt") or ""),
+                    prompt=_mcp_str_arg(args, "prompt", "prompt"),
                     model=str(args.get("model") or "muse-video-2.0"),
                     duration=dur_val,
                     size=str(args.get("size") or "16:9"),
@@ -12453,7 +12600,7 @@ async def mcp_endpoint(payload: Any = Body(...), principal: dict = Depends(api_a
                 res = get_video(str(args.get("task_id") or ""), principal=principal)
                 txt = json.dumps(res, ensure_ascii=False)
             elif name == "muse_enhance_prompt":
-                enh_req = PromptEnhanceRequest(prompt=str(args.get("prompt") or ""), kind=str(args.get("kind") or "image"))
+                enh_req = PromptEnhanceRequest(prompt=_mcp_str_arg(args, "prompt", "prompt"), kind=str(args.get("kind") or "image"))
                 if not (enh_req.prompt or "").strip():
                     raise HTTPException(400, "prompt 不能为空")
                 _enforce_endpoint_access(principal, "chat")
@@ -12471,10 +12618,11 @@ async def mcp_endpoint(payload: Any = Body(...), principal: dict = Depends(api_a
                 res = render_v1_template(tid, TemplateRenderRequest(variables=raw_vars), principal=principal)
                 txt = json.dumps(res, ensure_ascii=False)
             elif name == "muse_estimate":
+                est_dur = _parse_strict_int(args.get("duration"), "duration", 5, min_val=1, max_val=60) if args.get("duration") is not None else None
                 res = estimate_request(
                     EstimateRequest(model=str(args.get("model") or "muse-spark"),
                                     n=_parse_strict_int(args.get("n"), "n", 1, min_val=1, max_val=4),
-                                    duration=args.get("duration")),
+                                    duration=est_dur),
                     principal=principal,
                 )
                 txt = json.dumps(res, ensure_ascii=False)
@@ -12535,6 +12683,10 @@ async def mcp_endpoint(payload: Any = Body(...), principal: dict = Depends(api_a
             return _ok({"content": [{"type": "text", "text": str(txt)}]})
         except HTTPException as exc:
             return _ok({"isError": True, "content": [{"type": "text", "text": str(exc.detail)}]})
+        except ValidationError as exc:
+            first_err = exc.errors()[0] if exc.errors() else {}
+            msg = str(first_err.get("msg") or "invalid arguments")
+            return _ok({"isError": True, "content": [{"type": "text", "text": f"参数校验失败: {msg}"}]})
         except Exception as exc:  # noqa: BLE001
             return _ok({"isError": True, "content": [{"type": "text", "text": _redact_log_text(str(exc))[:300]}]})
     return _err(-32601, f"Method not found: {method}")

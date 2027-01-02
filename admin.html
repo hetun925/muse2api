@@ -1373,6 +1373,19 @@
       </div>
     </div>
 
+    <div class="card" id="liveQueueCard" style="display:none;margin-bottom:14px">
+      <div class="card-bar">
+        <div class="card-bar-left" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+          <h3 style="margin:0">实时并发与排队队列</h3>
+          <span id="liveQueueBadges" style="display:flex;gap:6px;flex-wrap:wrap;align-items:center"></span>
+        </div>
+        <div class="card-bar-right">
+          <button type="button" class="ghost mini" onclick="loadLiveQueue()">刷新</button>
+        </div>
+      </div>
+      <div id="liveQueueBody" class="hint" style="margin:6px 0 0">当前无运行中或排队中的任务</div>
+    </div>
+
     <div class="card">
       <div class="card-bar">
         <div class="card-bar-left">
@@ -1801,16 +1814,16 @@ t = requests.post(<span class="s">"BASE/v1/videos"</span>, json={<span class="s"
           <tr><td class="mono">POST</td><td class="mono">/admin/tasks/clear</td><td>清理已结束记录：<code>{"keep":0}</code> 清理全部，<code>{"only_failed":true}</code> 仅清失败</td></tr>
           <tr><td class="mono">POST</td><td class="mono">/admin/storage/cleanup</td><td>手动清理临时下载缓存与超期媒体（保护收藏文件）</td></tr>
           <tr><td class="mono">GET</td><td class="mono">/v1/usage</td><td>子 API Key 自助查询日/月/总配额、并发与过期时间</td></tr>
-          <tr><td class="mono">GET</td><td class="mono">/metrics</td><td>Prometheus 监控指标（默认需主密钥；<code>MUSE2API_METRICS_PUBLIC=1</code> 可公开）</td></tr>
+          <tr><td class="mono">GET</td><td class="mono">/metrics</td><td data-i18n="docs-metrics-desc">Prometheus 监控指标（默认需主密钥；<code>MUSE2API_METRICS_PUBLIC=1</code> 可公开）</td></tr>
           <tr><td class="mono">GET</td><td class="mono">/admin/analytics</td><td>用量统计趋势与模型/密钥/账号聚合报表</td></tr>
-          <tr><td class="mono">GET/POST/PATCH/DEL</td><td class="mono">/admin/proxies</td><td>代理池管理、批量测试（<code>/test-all</code>）与批量分配（<code>/assign</code>）</td></tr>
+          <tr><td class="mono">GET/POST/PATCH/DEL</td><td class="mono">/admin/proxies</td><td data-i18n="docs-proxies-desc">代理池管理、批量测试（<code>/test-all</code>）与批量分配（<code>/assign</code>）</td></tr>
           <tr><td class="mono">POST</td><td class="mono">/admin/backup/export|import</td><td>配置备份导出与合并/覆盖恢复</td></tr>
           <tr><td class="mono">GET/PUT</td><td class="mono">/admin/maintenance</td><td>定时保活周期与每日日报推送设置</td></tr>
           <tr><td class="mono">GET</td><td class="mono">/v1/videos/{id}/events</td><td>SSE 实时订阅视频任务进度直到完成/失败/取消</td></tr>
           <tr><td class="mono">GET</td><td class="mono">/v1/images/tasks/{id}/events</td><td>SSE 实时订阅异步生图任务进度直到终态</td></tr>
-          <tr><td class="mono">POST</td><td class="mono">/v1/templates/{id}/render</td><td>渲染含 <code>{{var}}</code> / <code>{{var|default}}</code> 的提示词模板</td></tr>
+          <tr><td class="mono">POST</td><td class="mono">/v1/templates/{id}/render</td><td data-i18n="docs-tpl-render-desc">渲染含 <code>{{var}}</code> / <code>{{var|default}}</code> 的提示词模板</td></tr>
           <tr><td class="mono">POST</td><td class="mono">/v1/videos/{id}/contact-sheet</td><td>为视频任务生成 2×2–4×4 分镜拼图 PNG</td></tr>
-          <tr><td class="mono">GET</td><td class="mono">/v1/media/share/{token}</td><td>访问通过 <code>POST /admin/media/{name}/share</code> 生成的临时签名分享链接</td></tr>
+          <tr><td class="mono">GET</td><td class="mono">/v1/media/share/{token}</td><td data-i18n="docs-share-desc">访问通过 <code>POST /admin/media/{name}/share</code> 生成的临时签名分享链接</td></tr>
           <tr><td class="mono">POST</td><td class="mono">/admin/proxies/failover</td><td>将绑定失效/禁用代理的非繁忙账号轮询迁移至健康代理</td></tr>
           <tr><td class="mono">GET/POST</td><td class="mono">/admin/media/duplicates(/clean)</td><td>按 SHA-256 扫描重复媒体并安全清理（保护收藏与保留副本）</td></tr>
           <tr><td class="mono">POST</td><td class="mono">/admin/media/favorite</td><td>收藏/取消收藏媒体文件（防自动清理误删）</td></tr>
@@ -1818,7 +1831,7 @@ t = requests.post(<span class="s">"BASE/v1/videos"</span>, json={<span class="s"
       </table></div>
 
       <h4>6.5 内置无限画布与外接桌面版 (hetun925/infinite-canvas)</h4>
-      <div class="hint">
+      <div class="hint" data-i18n="docs-canvas-hint">
         <b>内置一键使用（推荐）</b>：Docker 镜像（<code>ghcr.io/hetun925/muse2api:latest</code>）已直接内置无限画布 Web 工作台。点击左侧「无限画布」或顶部「🎨 无限画布」按钮即可同源打开（独立全屏入口：<code>/canvas</code>、<code>/create</code>、<code>/prompts</code>、<code>/assets</code>），自动向浏览器 IndexedDB 注入当前选择的 API Key 及全部 5 个模型（<code>muse-video-2.0</code> 自动绑定多素材 <code>openai-multimodal-video</code> 协议）。
         <br><b>外接独立版/桌面版</b>：在无限画布 → 设置 → 模型渠道中新建 <b>OpenAI 兼容</b> 渠道，Base URL 填本页顶部 <code>BASE URL</code>（末尾带 <code>/v1</code>），API Key 填主密钥或专用子密钥，点击「拉取模型」即可自动识别全部 5 个模型。
       </div>
@@ -1881,25 +1894,26 @@ t = requests.post(<span class="s">"BASE/v1/videos"</span>, json={<span class="s"
         <thead><tr><th>端点 / 协议</th><th>用途</th><th>说明</th></tr></thead>
         <tbody>
           <tr><td class="mono">POST /v1/estimate</td><td>费用与容量预检</td><td>不扣配额，校验模型/端点权限、日/月/总配额、剩余积分、可用账号数与预计超时</td></tr>
-          <tr><td class="mono">GET /v1/templates</td><td>提示词模板库</td><td>读取内置与自定义模板（支持 <code>?kind=chat|image|video</code>）</td></tr>
-          <tr><td class="mono">POST /v1/prompts/enhance</td><td>提示词 AI 润色</td><td>使用 <code>muse-spark</code> 扩展简短生图/生视频提示词（支持可选 LRU 缓存）</td></tr>
-          <tr><td class="mono">POST /v1/videos/{task_id}/frame</td><td>视频抽帧续拍</td><td>从已完成视频抽取 <code>first</code> / <code>last</code> / <code>at</code> 帧图片用于衔接续拍</td></tr>
-          <tr><td class="mono">POST /v1/images/tasks<br>POST /v1/videos</td><td>异步任务幂等提交</td><td>支持请求头 <code>Idempotency-Key</code>（1–128 位可见 ASCII），持久化防重启重复；请求体不一致返回 <code>409</code>，命中有效任务返回 <code>X-Idempotency-Replayed: true</code> 且不重复扣费</td></tr>
-          <tr><td class="mono">POST /v1/batch/tasks<br>GET /v1/batch/tasks<br>GET /v1/batch/tasks/{batch_id}<br>POST /v1/batch/tasks/{batch_id}/cancel</td><td>统一批量任务与追踪</td><td>单次提交 1–10 条图文/视频混合任务，支持 <code>Idempotency-Key</code> 与原子预检；支持按调用方列出批次、查询聚合进度或一键取消</td></tr>
+          <tr><td class="mono">GET /v1/templates</td><td>提示词模板库</td><td data-i18n="docs-templates-desc">读取内置与自定义模板（支持 <code>?kind=chat|image|video</code>）</td></tr>
+          <tr><td class="mono">POST /v1/prompts/enhance</td><td>提示词 AI 润色</td><td data-i18n="docs-enhance-desc">使用 <code>muse-spark</code> 扩展简短生图/生视频提示词（支持可选 LRU 缓存）</td></tr>
+          <tr><td class="mono">POST /v1/videos/{task_id}/frame</td><td>视频抽帧续拍</td><td data-i18n="docs-frame-desc">从已完成视频抽取 <code>first</code> / <code>last</code> / <code>at</code> 帧图片用于衔接续拍</td></tr>
+          <tr><td class="mono">POST /v1/images/tasks<br>POST /v1/videos</td><td>异步任务幂等提交</td><td data-i18n="docs-idemp-desc">支持请求头 <code>Idempotency-Key</code>（1–128 位可见 ASCII），持久化防重启重复；请求体不一致返回 <code>409</code>，命中有效任务返回 <code>X-Idempotency-Replayed: true</code> 且不重复扣费</td></tr>
+          <tr><td class="mono">POST /v1/batch/tasks<br>GET /v1/batch/tasks<br>GET /v1/batch/tasks/{batch_id}<br>POST /v1/batch/tasks/{batch_id}/cancel</td><td>统一批量任务与追踪</td><td data-i18n="docs-batch-desc">单次提交 1–10 条图文/视频混合任务，支持 <code>Idempotency-Key</code> 与原子预检；支持按调用方列出批次、查询聚合进度或一键取消</td></tr>
           <tr><td class="mono">GET /v1/usage/history?days=7</td><td>调用方用量历史</td><td>返回当前主密钥或子密钥隔离的按日统计（生图/生视频/对话/API 调用）、最近 20 条任务与当前配额摘要</td></tr>
           <tr><td class="mono">GET /portal</td><td>子密钥自助门户 v3</td><td>支持中英文切换、7 日 SVG 用量趋势、最近任务、实时费用/容量预检、批次进度追踪、HTTP 剪贴板回退与画布一键桥接</td></tr>
           <tr><td class="mono">POST /v1/images/tasks/{task_id}/cancel</td><td>取消异步生图</td><td>按子密钥归属隔离取消排队/处理中的图片任务</td></tr>
           <tr><td class="mono">DELETE /v1/images/tasks/{task_id}<br>DELETE /v1/videos/{task_id}</td><td>删除已结束任务</td><td>按子密钥归属隔离删除历史任务（运行中任务返回 409）</td></tr>
-          <tr><td class="mono">GET /mcp &amp; POST /mcp</td><td>MCP v2.5（13 工具）</td><td>供 Claude Desktop / Cursor / 智能体调用对话、生图、生视频、抽帧、润色、模板、批量进度/列表（<code>muse_batch_status</code> / <code>muse_list_batches</code>）与取消任务</td></tr>
-          <tr><td class="mono">GET /admin/pool/advisor<br>POST /admin/pool/advisor/auto-fix</td><td>智能巡检一键修复</td><td>输出 0–100 评分与 9 类诊断建议，支持 <code>dry_run</code> 预览后一键禁用过期/解除熔断/重置异常/解除冷却</td></tr>
+          <tr><td class="mono">GET /mcp &amp; POST /mcp</td><td>MCP v2.5（13 工具）</td><td data-i18n="docs-mcp-desc">供 Claude Desktop / Cursor / 智能体调用对话、生图、生视频、抽帧、润色、模板、批量进度/列表（<code>muse_batch_status</code> / <code>muse_list_batches</code>）与取消任务</td></tr>
+          <tr><td class="mono">GET /admin/pool/advisor<br>POST /admin/pool/advisor/auto-fix</td><td>智能巡检一键修复</td><td data-i18n="docs-advisor-desc">输出 0–100 评分与 9 类诊断建议，支持 <code>dry_run</code> 预览后一键禁用过期/解除熔断/重置异常/解除冷却</td></tr>
           <tr><td class="mono">GET /admin/batches</td><td>全站批量任务总览</td><td>按批次汇总全站任务进度、状态分布与来源密钥名称</td></tr>
           <tr><td class="mono">POST /admin/webhook/deliveries/{id}/replay</td><td>Webhook 投递重放</td><td>单任务回调支持 HMAC-SHA256 签名、瞬时故障重试与投递记录；历史投递可脱敏重放（重放前再次执行完整 SSRF 校验）</td></tr>
-          <tr><td class="mono">GET /admin/templates/export<br>POST /admin/templates/import</td><td>模板包导入导出</td><td>导出/导入 <code>muse2api-templates-v1</code> JSON 模板包（支持 merge 更新与 replace 替换自定义模板）</td></tr>
+          <tr><td class="mono">GET /admin/templates/export<br>POST /admin/templates/import</td><td>模板包导入导出</td><td data-i18n="docs-tpl-pack-desc">导出/导入 <code>muse2api-templates-v1</code> JSON 模板包（支持 merge 更新与 replace 替换自定义模板）</td></tr>
           <tr><td class="mono">GET /admin/summary<br>GET /readyz?detail=1</td><td>外部监控与看板</td><td>只读综合运维快照（账号、任务、子密钥、联邦节点、24h 用量、缓存命中率与体检分）</td></tr>
+          <tr><td class="mono">GET /admin/queue/live<br>GET/PUT /admin/model-aliases</td><td>实时队列与模型别名</td><td>查看当前执行中/FIFO 排队任务与占用账号；在线配置热生效自定义模型别名路由</td></tr>
           <tr><td class="mono">POST /admin/login-sessions<br>GET /login-import/{token}</td><td>网页直接登录导入</td><td>创建隔离 Chromium 实时画面登录会话并返回临时导入链接；登录后自动抓 Cookie 验证入库（仅管理员主密钥可创建）</td></tr>
         </tbody>
       </table></div>
-      <div class="hint" style="margin-top:8px">
+      <div class="hint" style="margin-top:8px" data-i18n="docs-mcp-example">
         MCP 接入示例（Bearer 鉴权）：<code>{"mcpServers":{"muse2api":{"url":"&lt;BASE URL 无 /v1&gt;/mcp","headers":{"Authorization":"Bearer &lt;API Key&gt;"}}}}</code>
       </div>
     </div>
@@ -1978,6 +1992,27 @@ t = requests.post(<span class="s">"BASE/v1/videos"</span>, json={<span class="s"
             </div>
           </div>
         </form>
+      </div>
+
+      <div class="card" id="modelAliasesCard">
+        <h3>
+          <svg class="h-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 3h5v5"/><path d="M4 20L21 3"/><path d="M21 16v5h-5"/><path d="M15 15l6 6"/><path d="M4 4l5 5"/></svg>
+          自定义模型别名路由
+        </h3>
+        <div class="hint">为第三方客户端或自定义渠道名配置动态别名映射（优先于内置别名，免重启热生效）。</div>
+        <div class="admin-only" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:8px">
+          <input id="maNewAlias" type="text" placeholder="自定义模型名，如 seedance-2.0" style="flex:1;min-width:180px;max-width:260px">
+          <select id="maNewTarget" style="min-width:160px;max-width:220px">
+            <option value="muse-spark">muse-spark</option>
+            <option value="muse-image">muse-image</option>
+            <option value="muse-image-2.0">muse-image-2.0</option>
+            <option value="muse-video">muse-video</option>
+            <option value="muse-video-2.0">muse-video-2.0</option>
+          </select>
+          <button type="button" class="ghost mini" onclick="addModelAliasRow()">添加映射</button>
+          <button type="button" onclick="saveModelAliases()">保存别名</button>
+        </div>
+        <div id="modelAliasesList" class="hint" style="margin:8px 0 0">暂无自定义别名</div>
       </div>
 
       <div class="card" id="runtimeDiagPanel">
@@ -3617,6 +3652,55 @@ const I18N_EN = {
   "每多 1 个并发会多开 1 个隔离浏览器页面（约占 150–300 MB 内存）；手头有 3 个以上账号时可按账号数与机器内存调高。": "Each concurrent slot opens one isolated browser page (~150–300 MB RAM). Increase based on your available accounts and RAM when running 3+ accounts.",
   "保存并发与排队设置": "Save Concurrency & Queue Settings",
   "并发与排队设置已保存（已立即生效）": "Concurrency and queue settings saved (applied immediately)",
+  "实时并发与排队队列": "Live Concurrency & Queue",
+  "当前无运行中或排队中的任务": "No running or queued tasks right now",
+  "自定义模型别名路由": "Custom Model Alias Routing",
+  "为第三方客户端或自定义渠道名配置动态别名映射（优先于内置别名，免重启热生效）。": "Map custom client or channel model names dynamically (takes priority over built-in aliases, hot-reloads without restart).",
+  "自定义模型名，如 seedance-2.0": "Custom model name, e.g. seedance-2.0",
+  "添加映射": "Add Alias",
+  "保存别名": "Save Aliases",
+  "暂无自定义别名": "No custom aliases yet",
+  "请输入自定义模型名": "Please enter a custom model name",
+  "模型别名格式无效（仅支持小写字母、数字及 . _ : / -）": "Invalid alias format (lowercase letters, digits, and . _ : / - only)",
+  "不能覆盖内置标准模型 ID": "Cannot override a built-in canonical model ID",
+  "自定义模型别名已保存（已立即生效）": "Custom model aliases saved (applied immediately)",
+  "1. 可用模型与能力发现": "1. Available Models & Capability Discovery",
+  "chat · 文本 / 代码 / 多模态看图对话（支持流式）": "chat · Text / code / multimodal vision chat (streaming supported)",
+  "image · 文生图 / 图像编辑 / 多图参考": "image · Text-to-image / image editing / multi-reference",
+  "image · Muse Image 2（文字渲染更优）": "image · Muse Image 2 (improved text rendering)",
+  "video · 文生视频 / 图生视频 / 音画同步": "video · Text-to-video / image-to-video / audio sync",
+  "video · Muse Video 2（4–30s，6 种画幅，编辑/续拍）": "video · Muse Video 2 (4–30s, 6 aspect ratios, edit/extend)",
+  "自定义管理员主 API Key": "Set custom admin master API key",
+  "列出或新建带权限隔离的子 API Key": "List or create permission-scoped sub API keys",
+  "编辑限流/配额/过期/模型/账号或删除子密钥": "Edit limits/quotas/expiry/models/accounts or delete sub-key",
+  "一键解除全部视频冷却": "Clear all video cooldowns in one click",
+  "手动清理临时下载缓存与超期媒体（保护收藏文件）": "Manually clean temp downloads and expired media (favorites protected)",
+  "子 API Key 自助查询日/月/总配额、并发与过期时间": "Query sub-key daily/monthly/total quotas, concurrency, and expiry",
+  "用量统计趋势与模型/密钥/账号聚合报表": "Usage trend charts and model/key/account rollups",
+  "配置备份导出与合并/覆盖恢复": "Export backups and restore via merge/replace",
+  "定时保活周期与每日日报推送设置": "Keep-alive interval and daily digest settings",
+  "SSE 实时订阅视频任务进度直到完成/失败/取消": "SSE stream video task progress until completed/failed/cancelled",
+  "SSE 实时订阅异步生图任务进度直到终态": "SSE stream async image task progress until terminal state",
+  "收藏/取消收藏媒体文件（防自动清理误删）": "Favorite/unfavorite media files (protected from auto-cleanup)",
+  "6.5 内置无限画布与外接桌面版 (hetun925/infinite-canvas)": "6.5 Built-in Infinite Canvas & External Desktop App (hetun925/infinite-canvas)",
+  "进阶接口、MCP 协议与运维端点": "Advanced Endpoints, MCP & Operations",
+  "费用与容量预检": "Cost & Capacity Preflight",
+  "不扣配额，校验模型/端点权限、日/月/总配额、剩余积分、可用账号数与预计超时": "Dry-run check without consuming quota: validates model/endpoint permissions, quotas, credits, ready accounts, and timeout",
+  "提示词模板库": "Prompt Templates",
+  "提示词 AI 润色": "AI Prompt Enhancement",
+  "视频抽帧续拍": "Video Frame Extraction",
+  "返回当前主密钥或子密钥隔离的按日统计（生图/生视频/对话/API 调用）、最近 20 条任务与当前配额摘要": "Returns caller-scoped daily counts (image/video/chat/API calls), latest 20 tasks, and quota summary",
+  "支持中英文切换、7 日 SVG 用量趋势、最近任务、实时费用/容量预检、批次进度追踪、HTTP 剪贴板回退与画布一键桥接": "Bilingual UI, 7-day SVG usage chart, recent tasks, live preflight, batch tracking, clipboard fallback, and Canvas bridge",
+  "取消异步生图": "Cancel Async Image Task",
+  "按子密钥归属隔离取消排队/处理中的图片任务": "Cancel queued/processing image tasks scoped to the owning key",
+  "删除已结束任务": "Delete Finished Task",
+  "按子密钥归属隔离删除历史任务（运行中任务返回 409）": "Delete finished tasks scoped to the owning key (409 while active)",
+  "按批次汇总全站任务进度、状态分布与来源密钥名称": "Aggregate global batch progress, status distribution, and source key name",
+  "单任务回调支持 HMAC-SHA256 签名、瞬时故障重试与投递记录；历史投递可脱敏重放（重放前再次执行完整 SSRF 校验）": "Per-task callbacks support HMAC-SHA256 signing, transient retries, delivery logs, and SSRF-validated replay",
+  "外部监控与看板": "External Monitoring & Dashboards",
+  "只读综合运维快照（账号、任务、子密钥、联邦节点、24h 用量、缓存命中率与体检分）": "Read-only ops snapshot (accounts, tasks, sub-keys, nodes, 24h usage, cache hit rate, self-check score)",
+  "实时队列与模型别名": "Live Queue & Model Aliases",
+  "查看当前执行中/FIFO 排队任务与占用账号；在线配置热生效自定义模型别名路由": "Inspect running/FIFO queued tasks and busy accounts; configure hot-reload custom model aliases",
 };
 /* 含富文本的块：data-i18n="key" → 英文 innerHTML（须保留原有子元素的 id/class/属性） */
 const I18N_EN_HTML = {
@@ -3650,6 +3734,20 @@ const I18N_EN_HTML = {
   "settings-apikeys-hint": "Create multiple custom keys for Infinite Canvas or downstream apps and restrict each key to specific <b>models</b> and <b>accounts</b> (leave unchecked for unlimited). Sub-keys can only call <code>/v1/*</code> endpoints and cannot access the admin console.",
   "settings-templates-hint": "Manage built-in and custom prompt templates (supports <code>{{var}}</code> and <code>{{var|default}}</code> variables, renderable from the Playground and <code>POST /v1/templates/{id}/render</code>).",
   "settings-requests-hint": "Keeps the latest 100 <code>/v1/*</code> calls in memory (redacted key prefix and latency) to help debug Infinite Canvas or third-party client integration.",
+  "docs-metrics-desc": "Prometheus metrics (master key required by default; public with <code>MUSE2API_METRICS_PUBLIC=1</code>)",
+  "docs-proxies-desc": "Proxy pool management, batch test (<code>/test-all</code>), and batch assign (<code>/assign</code>)",
+  "docs-tpl-render-desc": "Render prompt templates with <code>{{var}}</code> / <code>{{var|default}}</code> variables",
+  "docs-share-desc": "Access temporary signed share links created via <code>POST /admin/media/{name}/share</code>",
+  "docs-canvas-hint": "<b>Built-in (recommended)</b>: the Docker image (<code>ghcr.io/hetun925/muse2api:latest</code>) bundles the Infinite Canvas web workbench. Click \"Infinite Canvas\" in the sidebar or top bar (standalone routes: <code>/canvas</code>, <code>/create</code>, <code>/prompts</code>, <code>/assets</code>); the selected API key and all 5 models are injected into IndexedDB automatically (<code>muse-video-2.0</code> binds the multimodal <code>openai-multimodal-video</code> protocol).<br><b>External / desktop app</b>: add an <b>OpenAI-compatible</b> provider in Infinite Canvas → Settings → Providers with Base URL set to <code>BASE URL</code> above (ending in <code>/v1</code>) and your API key, then click Fetch Models.",
+  "docs-templates-desc": "List built-in and custom templates (supports <code>?kind=chat|image|video</code>)",
+  "docs-enhance-desc": "Expand short image/video prompts using <code>muse-spark</code> (optional LRU cache)",
+  "docs-frame-desc": "Extract <code>first</code> / <code>last</code> / <code>at</code> frames from finished videos for chaining",
+  "docs-idemp-desc": "Supports <code>Idempotency-Key</code> (1–128 visible ASCII chars), persisted across restarts; mismatched body returns <code>409</code>, replay returns <code>X-Idempotency-Replayed: true</code> with no double charge",
+  "docs-batch-desc": "Submit 1–10 mixed image/video tasks with <code>Idempotency-Key</code> and atomic preflight; list, track, or cancel batches per caller",
+  "docs-mcp-desc": "For Claude Desktop / Cursor / agents to call chat, image, video, frame extraction, prompt enhance, templates, batch status/list (<code>muse_batch_status</code> / <code>muse_list_batches</code>), and task cancellation",
+  "docs-advisor-desc": "Outputs a 0–100 score and 9 diagnostic recommendations; supports <code>dry_run</code> preview before auto-fixing expired/circuit/error/cooldown accounts",
+  "docs-tpl-pack-desc": "Export/import <code>muse2api-templates-v1</code> JSON template packs (merge updates or replace custom templates)",
+  "docs-mcp-example": "MCP example (Bearer auth): <code>{\"mcpServers\":{\"muse2api\":{\"url\":\"&lt;BASE URL without /v1&gt;/mcp\",\"headers\":{\"Authorization\":\"Bearer &lt;API Key&gt;\"}}}}</code>",
 };
 /* 含变量的文案：[正则源码, 替换串]，按顺序匹配整段文本 */
 const I18N_EN_PATTERNS = ([
@@ -3850,6 +3948,7 @@ const I18N_EN_PATTERNS = ([
   ["网页重登录失败：(.*)", "Web re-login failed: $1"],
   ["启动网页重登录失败：(.*)", "Failed to start web re-login: $1"],
   ["已按可用账号数填入并发：(\\d+)（点击保存立即生效）", "Filled concurrency: $1 (click Save to apply)"],
+  ["保存别名失败：(.*)", "Failed to save aliases: $1"],
   ["检测到 (\\d+) 个账号绑定了失效/禁用代理（跳过繁忙 (\\d+) 个），将轮询迁移至 (\\d+) 个健康代理。确认继续？", "Detected $1 account(s) on failed/disabled proxies ($2 busy skipped); rebalance across $3 healthy proxy(ies)?"],
   ["([✓✗] )(.*)", "$1$2"],
 ]).map(([re, rep]) => [new RegExp('^' + re + '$', 's'), rep]);
@@ -6615,6 +6714,62 @@ function renderTaskHistoryScope(){
 function loadMoreTasks(){
   return loadTasks(Math.min(taskHistoryLimit * 2, MAX_TASK_HISTORY));
 }
+async function loadLiveQueue(){
+  const card = $('liveQueueCard');
+  if (!card) return;
+  try{
+    const d = await api('/admin/queue/live');
+    renderLiveQueue(d);
+  }catch(_e){
+    // Ignore on mock fixtures or before auth.
+  }
+}
+
+function renderLiveQueue(d){
+  const card = $('liveQueueCard');
+  const badges = $('liveQueueBadges');
+  const body = $('liveQueueBody');
+  if (!card || !body || !d || typeof d !== 'object') return;
+  const isEn = LANG === 'en';
+  const isViewer = typeof currentRole !== 'undefined' && currentRole === 'viewer';
+  const conc = d.concurrency || {};
+  const vq = d.video_queue || {};
+  if (badges) {
+    const busyList = Array.isArray(d.busy_accounts) ? d.busy_accounts : [];
+    const parts = [
+      `<span class="badge info">${isEn ? 'Concurrency' : '并发'}: ${esc(conc.in_use || 0)} / ${esc(conc.limit || 2)}</span>`,
+      `<span class="badge ${(vq.active || 0) >= (vq.limit || 16) ? 'warn' : 'mute'}">${isEn ? 'Video queue' : '视频队列'}: ${esc(vq.active || 0)} / ${esc(vq.limit || 16)}</span>`,
+    ];
+    for (const ba of busyList.slice(0, 6)) {
+      parts.push(`<span class="badge ok">${esc(ba.label || ba.id)}</span>`);
+    }
+    badges.innerHTML = parts.join('');
+  }
+  const running = Array.isArray(d.running) ? d.running : [];
+  const queued = Array.isArray(d.queued) ? d.queued : [];
+  if (!running.length && !queued.length) {
+    body.textContent = isEn ? 'No running or queued tasks right now' : '当前无运行中或排队中的任务';
+    card.style.display = '';
+    return;
+  }
+  const rows = [];
+  for (const t of running) {
+    const accTxt = t.account_label ? ` · ${esc(t.account_label)}` : '';
+    const cancelBtn = isViewer ? '' : ` <button type="button" class="danger mini" onclick="cancelTask(decodeURIComponent('${encodeURIComponent(String(t.id || ''))}'))">${isEn ? 'Cancel' : '取消'}</button>`;
+    rows.push(`<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:5px 0;border-bottom:1px dashed var(--line);flex-wrap:wrap">` +
+      `<span><span class="badge info">${isEn ? 'Running' : '执行中'}</span> <code class="mono">${esc(t.id || '')}</code> <span class="badge mute">${esc(t.kind || '')}</span>${accTxt} · ${esc(t.prompt || '')}</span>` +
+      `<span><span class="mono" style="color:var(--muted)">${esc(t.elapsed_sec || 0)}s</span>${cancelBtn}</span></div>`);
+  }
+  for (const t of queued) {
+    const cancelBtn = isViewer ? '' : ` <button type="button" class="danger mini" onclick="cancelTask(decodeURIComponent('${encodeURIComponent(String(t.id || ''))}'))">${isEn ? 'Cancel' : '取消'}</button>`;
+    rows.push(`<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:5px 0;border-bottom:1px dashed var(--line);flex-wrap:wrap">` +
+      `<span><span class="badge warn">#${esc(t.position || 0)} ${isEn ? 'Queued' : '排队中'}</span> <code class="mono">${esc(t.id || '')}</code> <span class="badge mute">${esc(t.kind || '')}</span> · ${esc(t.prompt || '')}</span>` +
+      `<span><span class="mono" style="color:var(--muted)">${esc(t.wait_sec || 0)}s</span>${cancelBtn}</span></div>`);
+  }
+  body.innerHTML = rows.join('');
+  card.style.display = '';
+}
+
 async function loadTasks(limit = taskHistoryLimit){
   const seq = ++taskLoadSequence;
   const more = $('btnLoadMoreTasks');
@@ -6631,6 +6786,7 @@ async function loadTasks(limit = taskHistoryLimit){
     updateTaskStats(allTasks);
     renderTasks();
     renderTaskHistoryScope();
+    loadLiveQueue();
   }catch(e){
     if (seq !== taskLoadSequence) return;
     if (allTasks.length) toast((LANG === 'en' ? 'Could not load tasks: ' : '加载任务失败：') + e.message, 'bad');
@@ -9265,6 +9421,69 @@ async function saveGenerationQueue() {
   }
   catch(e){toast(e.message,'bad');}finally{button.disabled=false;}
 }
+let _modelAliases = {};
+let _modelAliasesLoaded = false;
+
+async function loadModelAliases(){
+  const box = $('modelAliasesList');
+  if (!box) return;
+  try{
+    const d = await api('/admin/model-aliases');
+    _modelAliases = (d && d.aliases && typeof d.aliases === 'object') ? {...d.aliases} : {};
+    _modelAliasesLoaded = true;
+    renderModelAliases();
+  }catch(_e){
+    // Ignore before auth or on mock servers.
+  }
+}
+
+function renderModelAliases(){
+  const box = $('modelAliasesList');
+  if (!box) return;
+  const keys = Object.keys(_modelAliases).sort();
+  if (!keys.length) {
+    box.textContent = LANG === 'en' ? 'No custom aliases yet' : '暂无自定义别名';
+    return;
+  }
+  const isViewer = typeof currentRole !== 'undefined' && currentRole === 'viewer';
+  box.innerHTML = keys.map(k => {
+    const rmBtn = isViewer ? '' : ` <button type="button" class="ghost mini" onclick="removeModelAliasRow(decodeURIComponent('${encodeURIComponent(k)}'))">×</button>`;
+    return `<span class="badge info" style="margin:2px 6px 2px 0"><code class="mono">${esc(k)}</code> → <code class="mono">${esc(_modelAliases[k])}</code>${rmBtn}</span>`;
+  }).join('');
+}
+
+function addModelAliasRow(){
+  const aliasInp = $('maNewAlias');
+  const tgtSel = $('maNewTarget');
+  if (!aliasInp || !tgtSel) return;
+  const k = aliasInp.value.trim().toLowerCase();
+  const v = tgtSel.value.trim().toLowerCase();
+  if (!k) { toast('请输入自定义模型名', 'warn'); return; }
+  if (!/^[a-z0-9][a-z0-9._:/-]{0,79}$/.test(k)) { toast('模型别名格式无效（仅支持小写字母、数字及 . _ : / -）', 'warn'); return; }
+  if (['muse-spark', 'muse-image', 'muse-image-2.0', 'muse-video', 'muse-video-2.0'].includes(k)) {
+    toast('不能覆盖内置标准模型 ID', 'warn'); return;
+  }
+  _modelAliases[k] = v;
+  aliasInp.value = '';
+  renderModelAliases();
+}
+
+function removeModelAliasRow(alias){
+  delete _modelAliases[alias];
+  renderModelAliases();
+}
+
+async function saveModelAliases(){
+  try{
+    const r = await api('/admin/model-aliases', {method: 'PUT', body: JSON.stringify({aliases: _modelAliases})});
+    _modelAliases = (r && r.aliases && typeof r.aliases === 'object') ? {...r.aliases} : {};
+    renderModelAliases();
+    toast('自定义模型别名已保存（已立即生效）', 'ok');
+  }catch(e){
+    toast('保存别名失败：' + e.message, 'bad');
+  }
+}
+
 function taskDuration(task) {
   if (task.total_elapsed == null && task.queue_elapsed == null) return task.elapsed ? `${task.elapsed}s` : '—';
   const total = task.total_elapsed ?? Math.max(0, Date.now()/1000 - task.created_at);
@@ -9579,6 +9798,7 @@ async function loadStatus(force = false){
     const d = await api('/admin/status');
     if (mySeq !== _statusSeq || (typeof _sessionGen !== 'undefined' && _sessionGen !== myGen)) return;
     renderGenerationQueue(d.generation_queue, d.config, d.concurrency);
+    if (typeof loadModelAliases === 'function') loadModelAliases();
     $('pSvc').className = 'pill on';
     $('pSvc').innerHTML = '<span class="led"></span>服务 <b>正常</b>';
     $('pBr').className = 'pill ' + (d.browser_running ? 'on' : 'off');

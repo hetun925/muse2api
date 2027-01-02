@@ -488,6 +488,28 @@ def _parse_first_nav_wait(raw) -> float:
     return max(8.0, min(60.0, val))
 
 
+def _parse_cookie_exp(raw) -> int:
+    if raw is None or isinstance(raw, bool):
+        return -1
+    try:
+        fv = float(raw)
+        return int(fv) if math.isfinite(fv) else -1
+    except (TypeError, ValueError, OverflowError):
+        return -1
+
+
+def _parse_timeout_sec(raw, default: int = 300, *, min_val: int = 1) -> int:
+    if raw is None or isinstance(raw, bool):
+        return default
+    try:
+        fv = float(raw)
+    except (TypeError, ValueError, OverflowError):
+        return default
+    if not math.isfinite(fv) or fv < min_val:
+        return default
+    return int(fv)
+
+
 def _parse_login_wait(raw, default: float = 60.0) -> float:
     if raw is None or isinstance(raw, bool):
         return default
@@ -1459,10 +1481,7 @@ class MuseEngine:
             name = c.get("name")
             if not name:
                 continue
-            try:
-                exp = int(float(c.get("expires", -1)))
-            except (TypeError, ValueError):
-                exp = -1
+            exp = _parse_cookie_exp(c.get("expires", -1))
             dom = str(c.get("domain") or "")
             rank = (exp if exp > 0 else 0, 1 if dom == ".muse.ai" else 0)
             if name not in best_rank or rank >= best_rank[name]:
@@ -1472,7 +1491,7 @@ class MuseEngine:
 
     def _wait_ws_ready(self, page: CDP, timeout: float = 15.0) -> bool:
         """等待 muse.ai 页面完成 React hydration 且不再处于 Connecting... 状态。"""
-        deadline = time.monotonic() + timeout
+        deadline = time.monotonic() + _parse_login_wait(timeout, 15.0)
         while time.monotonic() < deadline:
             try:
                 st = page.js("""(function(){
@@ -2885,7 +2904,7 @@ class MuseEngine:
         reference_images 非空时先把图片附件传进输入框（复用生图的参考素材管线），
         回复结束/中断后清理临时文件；纯文本调用保持原路径、零额外开销。
         """
-        timeout = int(timeout or getattr(self.cfg, "chat_timeout", 300))
+        timeout = _parse_timeout_sec(timeout, _parse_timeout_sec(getattr(self.cfg, "chat_timeout", 300), 300))
         self.ensure_page(cookies, expires, account_id=account_id)
         self.reset_thread(for_chat=True)
         refs = list(reference_images or [])

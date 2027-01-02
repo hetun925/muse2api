@@ -103,16 +103,16 @@ t = requests.post(<span class="s">"BASE/v1/videos"</span>, json={<span class="s"
           <tr><td class="mono">POST</td><td class="mono">/admin/tasks/clear</td><td>清理已结束记录：<code>{"keep":0}</code> 清理全部，<code>{"only_failed":true}</code> 仅清失败</td></tr>
           <tr><td class="mono">POST</td><td class="mono">/admin/storage/cleanup</td><td>手动清理临时下载缓存与超期媒体（保护收藏文件）</td></tr>
           <tr><td class="mono">GET</td><td class="mono">/v1/usage</td><td>子 API Key 自助查询日/月/总配额、并发与过期时间</td></tr>
-          <tr><td class="mono">GET</td><td class="mono">/metrics</td><td>Prometheus 监控指标（默认需主密钥；<code>MUSE2API_METRICS_PUBLIC=1</code> 可公开）</td></tr>
+          <tr><td class="mono">GET</td><td class="mono">/metrics</td><td data-i18n="docs-metrics-desc">Prometheus 监控指标（默认需主密钥；<code>MUSE2API_METRICS_PUBLIC=1</code> 可公开）</td></tr>
           <tr><td class="mono">GET</td><td class="mono">/admin/analytics</td><td>用量统计趋势与模型/密钥/账号聚合报表</td></tr>
-          <tr><td class="mono">GET/POST/PATCH/DEL</td><td class="mono">/admin/proxies</td><td>代理池管理、批量测试（<code>/test-all</code>）与批量分配（<code>/assign</code>）</td></tr>
+          <tr><td class="mono">GET/POST/PATCH/DEL</td><td class="mono">/admin/proxies</td><td data-i18n="docs-proxies-desc">代理池管理、批量测试（<code>/test-all</code>）与批量分配（<code>/assign</code>）</td></tr>
           <tr><td class="mono">POST</td><td class="mono">/admin/backup/export|import</td><td>配置备份导出与合并/覆盖恢复</td></tr>
           <tr><td class="mono">GET/PUT</td><td class="mono">/admin/maintenance</td><td>定时保活周期与每日日报推送设置</td></tr>
           <tr><td class="mono">GET</td><td class="mono">/v1/videos/{id}/events</td><td>SSE 实时订阅视频任务进度直到完成/失败/取消</td></tr>
           <tr><td class="mono">GET</td><td class="mono">/v1/images/tasks/{id}/events</td><td>SSE 实时订阅异步生图任务进度直到终态</td></tr>
-          <tr><td class="mono">POST</td><td class="mono">/v1/templates/{id}/render</td><td>渲染含 <code>{{var}}</code> / <code>{{var|default}}</code> 的提示词模板</td></tr>
+          <tr><td class="mono">POST</td><td class="mono">/v1/templates/{id}/render</td><td data-i18n="docs-tpl-render-desc">渲染含 <code>{{var}}</code> / <code>{{var|default}}</code> 的提示词模板</td></tr>
           <tr><td class="mono">POST</td><td class="mono">/v1/videos/{id}/contact-sheet</td><td>为视频任务生成 2×2–4×4 分镜拼图 PNG</td></tr>
-          <tr><td class="mono">GET</td><td class="mono">/v1/media/share/{token}</td><td>访问通过 <code>POST /admin/media/{name}/share</code> 生成的临时签名分享链接</td></tr>
+          <tr><td class="mono">GET</td><td class="mono">/v1/media/share/{token}</td><td data-i18n="docs-share-desc">访问通过 <code>POST /admin/media/{name}/share</code> 生成的临时签名分享链接</td></tr>
           <tr><td class="mono">POST</td><td class="mono">/admin/proxies/failover</td><td>将绑定失效/禁用代理的非繁忙账号轮询迁移至健康代理</td></tr>
           <tr><td class="mono">GET/POST</td><td class="mono">/admin/media/duplicates(/clean)</td><td>按 SHA-256 扫描重复媒体并安全清理（保护收藏与保留副本）</td></tr>
           <tr><td class="mono">POST</td><td class="mono">/admin/media/favorite</td><td>收藏/取消收藏媒体文件（防自动清理误删）</td></tr>
@@ -120,7 +120,7 @@ t = requests.post(<span class="s">"BASE/v1/videos"</span>, json={<span class="s"
       </table></div>
 
       <h4>6.5 内置无限画布与外接桌面版 (hetun925/infinite-canvas)</h4>
-      <div class="hint">
+      <div class="hint" data-i18n="docs-canvas-hint">
         <b>内置一键使用（推荐）</b>：Docker 镜像（<code>ghcr.io/hetun925/muse2api:latest</code>）已直接内置无限画布 Web 工作台。点击左侧「无限画布」或顶部「🎨 无限画布」按钮即可同源打开（独立全屏入口：<code>/canvas</code>、<code>/create</code>、<code>/prompts</code>、<code>/assets</code>），自动向浏览器 IndexedDB 注入当前选择的 API Key 及全部 5 个模型（<code>muse-video-2.0</code> 自动绑定多素材 <code>openai-multimodal-video</code> 协议）。
         <br><b>外接独立版/桌面版</b>：在无限画布 → 设置 → 模型渠道中新建 <b>OpenAI 兼容</b> 渠道，Base URL 填本页顶部 <code>BASE URL</code>（末尾带 <code>/v1</code>），API Key 填主密钥或专用子密钥，点击「拉取模型」即可自动识别全部 5 个模型。
       </div>
@@ -183,25 +183,26 @@ t = requests.post(<span class="s">"BASE/v1/videos"</span>, json={<span class="s"
         <thead><tr><th>端点 / 协议</th><th>用途</th><th>说明</th></tr></thead>
         <tbody>
           <tr><td class="mono">POST /v1/estimate</td><td>费用与容量预检</td><td>不扣配额，校验模型/端点权限、日/月/总配额、剩余积分、可用账号数与预计超时</td></tr>
-          <tr><td class="mono">GET /v1/templates</td><td>提示词模板库</td><td>读取内置与自定义模板（支持 <code>?kind=chat|image|video</code>）</td></tr>
-          <tr><td class="mono">POST /v1/prompts/enhance</td><td>提示词 AI 润色</td><td>使用 <code>muse-spark</code> 扩展简短生图/生视频提示词（支持可选 LRU 缓存）</td></tr>
-          <tr><td class="mono">POST /v1/videos/{task_id}/frame</td><td>视频抽帧续拍</td><td>从已完成视频抽取 <code>first</code> / <code>last</code> / <code>at</code> 帧图片用于衔接续拍</td></tr>
-          <tr><td class="mono">POST /v1/images/tasks<br>POST /v1/videos</td><td>异步任务幂等提交</td><td>支持请求头 <code>Idempotency-Key</code>（1–128 位可见 ASCII），持久化防重启重复；请求体不一致返回 <code>409</code>，命中有效任务返回 <code>X-Idempotency-Replayed: true</code> 且不重复扣费</td></tr>
-          <tr><td class="mono">POST /v1/batch/tasks<br>GET /v1/batch/tasks<br>GET /v1/batch/tasks/{batch_id}<br>POST /v1/batch/tasks/{batch_id}/cancel</td><td>统一批量任务与追踪</td><td>单次提交 1–10 条图文/视频混合任务，支持 <code>Idempotency-Key</code> 与原子预检；支持按调用方列出批次、查询聚合进度或一键取消</td></tr>
+          <tr><td class="mono">GET /v1/templates</td><td>提示词模板库</td><td data-i18n="docs-templates-desc">读取内置与自定义模板（支持 <code>?kind=chat|image|video</code>）</td></tr>
+          <tr><td class="mono">POST /v1/prompts/enhance</td><td>提示词 AI 润色</td><td data-i18n="docs-enhance-desc">使用 <code>muse-spark</code> 扩展简短生图/生视频提示词（支持可选 LRU 缓存）</td></tr>
+          <tr><td class="mono">POST /v1/videos/{task_id}/frame</td><td>视频抽帧续拍</td><td data-i18n="docs-frame-desc">从已完成视频抽取 <code>first</code> / <code>last</code> / <code>at</code> 帧图片用于衔接续拍</td></tr>
+          <tr><td class="mono">POST /v1/images/tasks<br>POST /v1/videos</td><td>异步任务幂等提交</td><td data-i18n="docs-idemp-desc">支持请求头 <code>Idempotency-Key</code>（1–128 位可见 ASCII），持久化防重启重复；请求体不一致返回 <code>409</code>，命中有效任务返回 <code>X-Idempotency-Replayed: true</code> 且不重复扣费</td></tr>
+          <tr><td class="mono">POST /v1/batch/tasks<br>GET /v1/batch/tasks<br>GET /v1/batch/tasks/{batch_id}<br>POST /v1/batch/tasks/{batch_id}/cancel</td><td>统一批量任务与追踪</td><td data-i18n="docs-batch-desc">单次提交 1–10 条图文/视频混合任务，支持 <code>Idempotency-Key</code> 与原子预检；支持按调用方列出批次、查询聚合进度或一键取消</td></tr>
           <tr><td class="mono">GET /v1/usage/history?days=7</td><td>调用方用量历史</td><td>返回当前主密钥或子密钥隔离的按日统计（生图/生视频/对话/API 调用）、最近 20 条任务与当前配额摘要</td></tr>
           <tr><td class="mono">GET /portal</td><td>子密钥自助门户 v3</td><td>支持中英文切换、7 日 SVG 用量趋势、最近任务、实时费用/容量预检、批次进度追踪、HTTP 剪贴板回退与画布一键桥接</td></tr>
           <tr><td class="mono">POST /v1/images/tasks/{task_id}/cancel</td><td>取消异步生图</td><td>按子密钥归属隔离取消排队/处理中的图片任务</td></tr>
           <tr><td class="mono">DELETE /v1/images/tasks/{task_id}<br>DELETE /v1/videos/{task_id}</td><td>删除已结束任务</td><td>按子密钥归属隔离删除历史任务（运行中任务返回 409）</td></tr>
-          <tr><td class="mono">GET /mcp &amp; POST /mcp</td><td>MCP v2.5（13 工具）</td><td>供 Claude Desktop / Cursor / 智能体调用对话、生图、生视频、抽帧、润色、模板、批量进度/列表（<code>muse_batch_status</code> / <code>muse_list_batches</code>）与取消任务</td></tr>
-          <tr><td class="mono">GET /admin/pool/advisor<br>POST /admin/pool/advisor/auto-fix</td><td>智能巡检一键修复</td><td>输出 0–100 评分与 9 类诊断建议，支持 <code>dry_run</code> 预览后一键禁用过期/解除熔断/重置异常/解除冷却</td></tr>
+          <tr><td class="mono">GET /mcp &amp; POST /mcp</td><td>MCP v2.5（13 工具）</td><td data-i18n="docs-mcp-desc">供 Claude Desktop / Cursor / 智能体调用对话、生图、生视频、抽帧、润色、模板、批量进度/列表（<code>muse_batch_status</code> / <code>muse_list_batches</code>）与取消任务</td></tr>
+          <tr><td class="mono">GET /admin/pool/advisor<br>POST /admin/pool/advisor/auto-fix</td><td>智能巡检一键修复</td><td data-i18n="docs-advisor-desc">输出 0–100 评分与 9 类诊断建议，支持 <code>dry_run</code> 预览后一键禁用过期/解除熔断/重置异常/解除冷却</td></tr>
           <tr><td class="mono">GET /admin/batches</td><td>全站批量任务总览</td><td>按批次汇总全站任务进度、状态分布与来源密钥名称</td></tr>
           <tr><td class="mono">POST /admin/webhook/deliveries/{id}/replay</td><td>Webhook 投递重放</td><td>单任务回调支持 HMAC-SHA256 签名、瞬时故障重试与投递记录；历史投递可脱敏重放（重放前再次执行完整 SSRF 校验）</td></tr>
-          <tr><td class="mono">GET /admin/templates/export<br>POST /admin/templates/import</td><td>模板包导入导出</td><td>导出/导入 <code>muse2api-templates-v1</code> JSON 模板包（支持 merge 更新与 replace 替换自定义模板）</td></tr>
+          <tr><td class="mono">GET /admin/templates/export<br>POST /admin/templates/import</td><td>模板包导入导出</td><td data-i18n="docs-tpl-pack-desc">导出/导入 <code>muse2api-templates-v1</code> JSON 模板包（支持 merge 更新与 replace 替换自定义模板）</td></tr>
           <tr><td class="mono">GET /admin/summary<br>GET /readyz?detail=1</td><td>外部监控与看板</td><td>只读综合运维快照（账号、任务、子密钥、联邦节点、24h 用量、缓存命中率与体检分）</td></tr>
+          <tr><td class="mono">GET /admin/queue/live<br>GET/PUT /admin/model-aliases</td><td>实时队列与模型别名</td><td>查看当前执行中/FIFO 排队任务与占用账号；在线配置热生效自定义模型别名路由</td></tr>
           <tr><td class="mono">POST /admin/login-sessions<br>GET /login-import/{token}</td><td>网页直接登录导入</td><td>创建隔离 Chromium 实时画面登录会话并返回临时导入链接；登录后自动抓 Cookie 验证入库（仅管理员主密钥可创建）</td></tr>
         </tbody>
       </table></div>
-      <div class="hint" style="margin-top:8px">
+      <div class="hint" style="margin-top:8px" data-i18n="docs-mcp-example">
         MCP 接入示例（Bearer 鉴权）：<code>{"mcpServers":{"muse2api":{"url":"&lt;BASE URL 无 /v1&gt;/mcp","headers":{"Authorization":"Bearer &lt;API Key&gt;"}}}}</code>
       </div>
     </div>

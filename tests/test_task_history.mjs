@@ -4,6 +4,7 @@ import vm from 'node:vm';
 
 const controls = new Map();
 const $ = id => {
+  if (id === 'liveQueueCard') return null;
   if (!controls.has(id)) controls.set(id, { addEventListener() {}, style: {}, value: '' });
   return controls.get(id);
 };

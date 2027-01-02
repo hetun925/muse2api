@@ -170,6 +170,69 @@ async function saveGenerationQueue() {
   }
   catch(e){toast(e.message,'bad');}finally{button.disabled=false;}
 }
+let _modelAliases = {};
+let _modelAliasesLoaded = false;
+
+async function loadModelAliases(){
+  const box = $('modelAliasesList');
+  if (!box) return;
+  try{
+    const d = await api('/admin/model-aliases');
+    _modelAliases = (d && d.aliases && typeof d.aliases === 'object') ? {...d.aliases} : {};
+    _modelAliasesLoaded = true;
+    renderModelAliases();
+  }catch(_e){
+    // Ignore before auth or on mock servers.
+  }
+}
+
+function renderModelAliases(){
+  const box = $('modelAliasesList');
+  if (!box) return;
+  const keys = Object.keys(_modelAliases).sort();
+  if (!keys.length) {
+    box.textContent = LANG === 'en' ? 'No custom aliases yet' : '暂无自定义别名';
+    return;
+  }
+  const isViewer = typeof currentRole !== 'undefined' && currentRole === 'viewer';
+  box.innerHTML = keys.map(k => {
+    const rmBtn = isViewer ? '' : ` <button type="button" class="ghost mini" onclick="removeModelAliasRow(decodeURIComponent('${encodeURIComponent(k)}'))">×</button>`;
+    return `<span class="badge info" style="margin:2px 6px 2px 0"><code class="mono">${esc(k)}</code> → <code class="mono">${esc(_modelAliases[k])}</code>${rmBtn}</span>`;
+  }).join('');
+}
+
+function addModelAliasRow(){
+  const aliasInp = $('maNewAlias');
+  const tgtSel = $('maNewTarget');
+  if (!aliasInp || !tgtSel) return;
+  const k = aliasInp.value.trim().toLowerCase();
+  const v = tgtSel.value.trim().toLowerCase();
+  if (!k) { toast('请输入自定义模型名', 'warn'); return; }
+  if (!/^[a-z0-9][a-z0-9._:/-]{0,79}$/.test(k)) { toast('模型别名格式无效（仅支持小写字母、数字及 . _ : / -）', 'warn'); return; }
+  if (['muse-spark', 'muse-image', 'muse-image-2.0', 'muse-video', 'muse-video-2.0'].includes(k)) {
+    toast('不能覆盖内置标准模型 ID', 'warn'); return;
+  }
+  _modelAliases[k] = v;
+  aliasInp.value = '';
+  renderModelAliases();
+}
+
+function removeModelAliasRow(alias){
+  delete _modelAliases[alias];
+  renderModelAliases();
+}
+
+async function saveModelAliases(){
+  try{
+    const r = await api('/admin/model-aliases', {method: 'PUT', body: JSON.stringify({aliases: _modelAliases})});
+    _modelAliases = (r && r.aliases && typeof r.aliases === 'object') ? {...r.aliases} : {};
+    renderModelAliases();
+    toast('自定义模型别名已保存（已立即生效）', 'ok');
+  }catch(e){
+    toast('保存别名失败：' + e.message, 'bad');
+  }
+}
+
 function taskDuration(task) {
   if (task.total_elapsed == null && task.queue_elapsed == null) return task.elapsed ? `${task.elapsed}s` : '—';
   const total = task.total_elapsed ?? Math.max(0, Date.now()/1000 - task.created_at);
@@ -484,6 +547,7 @@ async function loadStatus(force = false){
     const d = await api('/admin/status');
     if (mySeq !== _statusSeq || (typeof _sessionGen !== 'undefined' && _sessionGen !== myGen)) return;
     renderGenerationQueue(d.generation_queue, d.config, d.concurrency);
+    if (typeof loadModelAliases === 'function') loadModelAliases();
     $('pSvc').className = 'pill on';
     $('pSvc').innerHTML = '<span class="led"></span>服务 <b>正常</b>';
     $('pBr').className = 'pill ' + (d.browser_running ? 'on' : 'off');

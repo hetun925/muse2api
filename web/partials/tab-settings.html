@@ -73,6 +73,27 @@
         </form>
       </div>
 
+      <div class="card" id="modelAliasesCard">
+        <h3>
+          <svg class="h-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 3h5v5"/><path d="M4 20L21 3"/><path d="M21 16v5h-5"/><path d="M15 15l6 6"/><path d="M4 4l5 5"/></svg>
+          自定义模型别名路由
+        </h3>
+        <div class="hint">为第三方客户端或自定义渠道名配置动态别名映射（优先于内置别名，免重启热生效）。</div>
+        <div class="admin-only" style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:8px">
+          <input id="maNewAlias" type="text" placeholder="自定义模型名，如 seedance-2.0" style="flex:1;min-width:180px;max-width:260px">
+          <select id="maNewTarget" style="min-width:160px;max-width:220px">
+            <option value="muse-spark">muse-spark</option>
+            <option value="muse-image">muse-image</option>
+            <option value="muse-image-2.0">muse-image-2.0</option>
+            <option value="muse-video">muse-video</option>
+            <option value="muse-video-2.0">muse-video-2.0</option>
+          </select>
+          <button type="button" class="ghost mini" onclick="addModelAliasRow()">添加映射</button>
+          <button type="button" onclick="saveModelAliases()">保存别名</button>
+        </div>
+        <div id="modelAliasesList" class="hint" style="margin:8px 0 0">暂无自定义别名</div>
+      </div>
+
       <div class="card" id="runtimeDiagPanel">
         <h3>
           <svg class="h-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
